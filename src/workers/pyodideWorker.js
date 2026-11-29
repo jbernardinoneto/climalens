@@ -3,59 +3,67 @@ import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v0.25.0/full/pyodi
 let motorPyodide = null;
 
 self.onmessage = async (event) => {
-    const { tipo, payload } = event.data;
+  const { tipo, payload } = event.data;
 
-    if (tipo === 'INICIAR_ANALISE') {
-        try {
-            const { dados, mapeamento } = payload;
+  if (tipo === 'INICIAR_ANALISE') {
+    try {
+      const { dados, mapeamento } = payload;
 
-            if (!motorPyodide) {
-                self.postMessage({ type: 'STATUS', mensagem: 'Iniciando ambiente analítico...', progresso: 10 });
-                motorPyodide = await loadPyodide();
-                self.postMessage({ type: 'STATUS', mensagem: 'Carregando bibliotecas matemáticas do Python...', progresso: 30 });
-                await motorPyodide.loadPackage(["pandas", "numpy", "scipy"]);
-            }
+      if (!motorPyodide) {
+        self.postMessage({ type: 'STATUS', mensagem: 'Iniciando ambiente analítico...', progresso: 10 });
+        motorPyodide = await loadPyodide();
+        self.postMessage({ type: 'STATUS', mensagem: 'Carregando bibliotecas matemáticas do Python...', progresso: 30 });
+        await motorPyodide.loadPackage(["pandas", "numpy", "scipy"]);
+      }
 
-            self.postMessage({ type: 'STATUS', mensagem: 'Passo 1/3: Processando matrizes de distância...', progresso: 50 });
+      self.postMessage({ type: 'STATUS', mensagem: 'Passo 1/3: Validando escalas e matrizes de distância...', progresso: 50 });
 
-            motorPyodide.globals.set("dados_js", dados);
-            motorPyodide.globals.set("mapeamento_js", mapeamento);
+      motorPyodide.globals.set("dados_js", dados);
+      motorPyodide.globals.set("mapeamento_js", mapeamento);
 
-            const scriptPython = `
+      const scriptPython = `
 import pandas as pd
 import numpy as np
 from scipy.stats import kruskal
 import json
 import random
 
-# Obriga a matemática a ser 100% idêntica em todos os processamentos
+# CONGELAMENTO DE ALEATORIEDADE (REPRODUTIBILIDADE)
 np.random.seed(42)
 random.seed(42)
 
-# Classe para blindar falhas de conversão Numpy -> JSON
+def eh_nao_finito(val):
+    return isinstance(val, (float, np.floating)) and (np.isnan(val) or np.isinf(val))
+
+# Classe para blindar falhas de conversão Numpy/Python -> JSON
 class NumpyEncoder(json.JSONEncoder):
     def default(self, obj):
-        if isinstance(obj, np.integer): return int(obj)
-        if isinstance(obj, np.floating): return float(obj)
-        if isinstance(obj, np.ndarray): return obj.tolist()
+        if isinstance(obj, np.integer):
+            return int(obj)
+        if isinstance(obj, (float, np.floating)):
+            return None if eh_nao_finito(obj) else float(obj)
+        if isinstance(obj, np.ndarray):
+            return [None if eh_nao_finito(x) else x for x in obj.tolist()]
         return super(NumpyEncoder, self).default(obj)
 
-# 1. Preparação de Dados
+# 1. Preparação de Dados e Limpeza Demográfica
 dados_raw = dados_js.to_py()
 map_dict = mapeamento_js.to_py()
 df = pd.DataFrame(dados_raw)
 
-total_populacao = len(df)
+total_populacao_bruta = len(df)
 colunas_demo = []
-dim_map = {} 
+dim_map = {}
 
-for col, info in map_dict.items():  
+for col, info in map_dict.items():
     if info['tipo'] == 'demo':
         colunas_demo.append(col)
+        # Limpa espaços em branco soltos antes de aplicar agrupamentos
+        df[col] = df[col].replace(r'^\\s*$', np.nan, regex=True)
         if 'agrupamentos' in info and info['agrupamentos']:
             df[col] = df[col].replace(info['agrupamentos'])
     elif info['tipo'] == 'dim':
-        dim_nome = info['valor'] 
+        dim_nome = info['valor']
         if dim_nome not in dim_map:
             dim_map[dim_nome] = []
         dim_map[dim_nome].append(col)
@@ -64,36 +72,82 @@ todas_colunas_questoes = [col for cols in dim_map.values() for col in cols]
 for col in todas_colunas_questoes:
     df[col] = pd.to_numeric(df[col], errors='coerce')
 
+# 1.1 Alfa de Cronbach e Cálculo dos Escores por Dimensão
 colunas_dim_agrupadas = []
 alfa_cronbach_resultados = {}
 
 for dim_nome, cols in dim_map.items():
-    # 1. Calcula o Alfa de Cronbach antes de tirar a média
     df_itens = df[cols]
     k = len(cols)
     
     if k > 1:
-        df_clean = df_itens.dropna() # Remove quem não respondeu tudo só para este teste
+        df_clean = df_itens.dropna()
         if len(df_clean) > 1:
             item_vars = df_clean.var(ddof=1)
             t_var = df_clean.sum(axis=1).var(ddof=1)
             if t_var > 0:
                 alfa = (k / (k - 1)) * (1 - (item_vars.sum() / t_var))
-                alfa = max(0.0, float(alfa)) # Evita anomalias negativas
-                alfa_cronbach_resultados[dim_nome] = {"alfa": round(alfa, 3), "itens": k}
+                alfa = max(0.0, float(alfa))
+                alfa_cronbach_resultados[dim_nome] = {"alfa": round(alfa, 3), "itens": k, "n_validos": int(len(df_clean))}
             else:
-                alfa_cronbach_resultados[dim_nome] = {"alfa": 0.0, "itens": k}
+                alfa_cronbach_resultados[dim_nome] = {"alfa": 0.0, "itens": k, "n_validos": int(len(df_clean))}
         else:
-            alfa_cronbach_resultados[dim_nome] = {"alfa": 0.0, "itens": k}
+            alfa_cronbach_resultados[dim_nome] = {"alfa": 0.0, "itens": k, "n_validos": 0}
     else:
-        alfa_cronbach_resultados[dim_nome] = {"alfa": "N/A", "itens": 1}
+        alfa_cronbach_resultados[dim_nome] = {"alfa": "N/A", "itens": 1, "n_validos": int(df_itens.dropna().shape[0])}
 
-    # 2. Calcula a Média da Dimensão (como antes)
-    df[dim_nome] = df[cols].mean(axis=1).round(2)
+    df[dim_nome] = df[cols].mean(axis=1, skipna=True).round(2)
     colunas_dim_agrupadas.append(dim_nome)
 
-df = df.dropna(subset=colunas_dim_agrupadas)
-df = df.reset_index(drop=True)
+# 1.2 Panorama Geral do Clima e Matriz de Perfis (Método Descritivo Parcial / Pairwise)
+# Mantém respondentes com pelo menos 1 dimensão válida (exclui apenas quem zerou todas)
+df_geral = df.dropna(subset=colunas_dim_agrupadas, how='all').reset_index(drop=True)
+n_samples_geral = len(df_geral)
+
+escore_individual_geral = df_geral[colunas_dim_agrupadas].mean(axis=1, skipna=True)
+media_global = float(round(escore_individual_geral.mean(skipna=True), 2)) if n_samples_geral > 0 and escore_individual_geral.notna().any() else 0.0
+dp_global = float(round(escore_individual_geral.std(ddof=1, skipna=True), 2)) if int(escore_individual_geral.notna().sum()) > 1 else 0.0
+
+estatisticas_dimensoes = {}
+for dim in colunas_dim_agrupadas:
+    serie_dim = df_geral[dim].dropna()
+    n_dim = int(len(serie_dim))
+    m_dim = float(round(serie_dim.mean(), 2)) if n_dim > 0 else 0.0
+    dp_dim = float(round(serie_dim.std(ddof=1), 2)) if n_dim > 1 else 0.0
+    estatisticas_dimensoes[dim] = {
+        "media": m_dim,
+        "dp": dp_dim,
+        "n_validos": n_dim,
+        "percentual": round((m_dim / 6.0) * 100, 1)
+    }
+
+# Constrói matriz enxuta e anônima de respondentes para filtros cruzados na Visão Geral
+df_perfis = pd.DataFrame()
+opcoes_filtros = {}
+
+for col in colunas_demo:
+    serie_str = df_geral[col].where(df_geral[col].notna(), None)
+    serie_formatada = serie_str.apply(
+        lambda x: 'Não informado' if (x is None or eh_nao_finito(x) or str(x).strip() == '') else str(x).strip()
+    )
+    df_perfis[col] = serie_formatada
+    cats_unicas = sorted([c for c in serie_formatada.unique().tolist() if c != 'Não informado'])
+    if 'Não informado' in serie_formatada.values:
+        cats_unicas.append('Não informado')
+    opcoes_filtros[col] = cats_unicas
+
+for dim in colunas_dim_agrupadas:
+    df_perfis[dim] = df_geral[dim].apply(
+        lambda v: round(float(v), 2) if (pd.notna(v) and not eh_nao_finito(v)) else None
+    )
+
+perfis_respondentes = [
+    {k: (None if eh_nao_finito(v) else v) for k, v in row.items()}
+    for row in df_perfis.to_dict(orient='records')
+]
+
+# 1.3 Filtro Estrito para Análise Multivariada (PERMANOVA exige vetor completo)
+df = df.dropna(subset=colunas_dim_agrupadas).reset_index(drop=True)
 n_samples = len(df)
 n_num = len(colunas_dim_agrupadas)
 
@@ -101,12 +155,12 @@ n_num = len(colunas_dim_agrupadas)
 dist_matrix = np.zeros((n_samples, n_samples))
 num_data = df[colunas_dim_agrupadas].values
 
-if n_num > 0:
+if n_num > 0 and n_samples > 0:
     ranges = np.ptp(num_data, axis=0)
-    ranges[ranges == 0] = 1 
+    ranges[ranges == 0] = 1
     for i in range(n_num):
         dist_matrix += np.abs(num_data[:, i][:, None] - num_data[:, i]) / ranges[i]
-dist_matrix /= n_num
+    dist_matrix /= n_num
 
 def fdr_correction(p_values):
     n = len(p_values)
@@ -123,14 +177,44 @@ def fdr_correction(p_values):
 resultados_demo = {}
 
 for col in colunas_demo:
-    valid_mask = df[col].notna().values # Força a ser Array Numpy para evitar erros de index
-    if sum(valid_mask) < 5: continue
+    serie_limpa = df[col].replace(r'^\\s*$', np.nan, regex=True)
+    valid_mask = serie_limpa.notna().values
     
-    labels = df.loc[valid_mask, col].values
+    # Trava 1: Amostra mínima
+    if sum(valid_mask) < 5:
+        resultados_demo[col] = {
+            "r2": 0.0,
+            "p_permanova": 1.0,
+            "significativo": False,
+            "p_permdisp": 1.0,
+            "dispersao_diferente": False,
+            "post_hoc": {},
+            "categorias": [],
+            "medias": {},
+            "motivo_exclusao": f"Amostra insuficiente ({int(sum(valid_mask))} resp.)"
+        }
+        continue
+    
+    serie_texto = serie_limpa.loc[valid_mask].astype(str).str.strip()
+    labels = serie_texto.values
     unique_labels = np.unique(labels)
-    if len(unique_labels) < 2: continue
     
-    # Recorte seguro da matriz 2D
+    # Trava 2: Mínimo de 2 grupos para comparação
+    if len(unique_labels) < 2:
+        cat_unica = str(unique_labels[0]) if len(unique_labels) == 1 else "Nenhuma"
+        resultados_demo[col] = {
+            "r2": 0.0,
+            "p_permanova": 1.0,
+            "significativo": False,
+            "p_permdisp": 1.0,
+            "dispersao_diferente": False,
+            "post_hoc": {},
+            "categorias": list(map(str, unique_labels)),
+            "medias": {},
+            "motivo_exclusao": f"Sem variação (apenas '{cat_unica}')"
+        }
+        continue
+    
     D = dist_matrix[valid_mask][:, valid_mask]
     n_val = len(labels)
     k = len(unique_labels)
@@ -146,7 +230,7 @@ for col in colunas_demo:
     
     f_obs = 0 if (ssw == 0 or k == 1 or n_val == k) else (ssa / (k - 1)) / (ssw / (n_val - k))
     
-    n_perms = 99
+    n_perms = 999
     count_perm = 0
     for _ in range(n_perms):
         perm_labels = np.random.permutation(labels)
@@ -178,12 +262,16 @@ for col in colunas_demo:
     except:
         p_permdisp = 1.0
         
+    # Subconjunto alinhado para cálculo seguro do Post-Hoc e médias por grupo
+    df_valid = df.loc[valid_mask].copy()
+    df_valid['_grupo_limpo'] = labels
+
     post_hoc = {}
     if p_permanova < 0.05:
         p_raw = []
         dims = []
         for dim in colunas_dim_agrupadas:
-            dim_groups = [df.loc[valid_mask & (df[col] == g), dim].values for g in unique_labels]
+            dim_groups = [df_valid.loc[df_valid['_grupo_limpo'] == g, dim].values for g in unique_labels]
             try:
                 _, p_val = kruskal(*dim_groups)
                 p_raw.append(p_val)
@@ -201,8 +289,11 @@ for col in colunas_demo:
             }
             
     medias_cat = {}
+    contagem_cat = {}
     for g in unique_labels:
-        medias_cat[str(g)] = df.loc[valid_mask & (df[col] == g), colunas_dim_agrupadas].mean().round(2).to_dict()
+        sub_g = df_valid.loc[df_valid['_grupo_limpo'] == g, colunas_dim_agrupadas]
+        medias_cat[str(g)] = sub_g.mean().round(2).to_dict()
+        contagem_cat[str(g)] = int(len(sub_g))
         
     resultados_demo[col] = {
         "r2": float(round(r2, 4)),
@@ -212,29 +303,41 @@ for col in colunas_demo:
         "dispersao_diferente": bool(p_permdisp < 0.05),
         "post_hoc": post_hoc,
         "categorias": list(map(str, unique_labels)),
+        "contagens": contagem_cat,
         "medias": medias_cat
     }
 
-# 4. Retorno (Usando o encoder blindado)
+# 4. Retorno Consolidado
 resultado = {
     "status": "sucesso",
-    "total_populacao": int(total_populacao),
+    "total_populacao": int(n_samples),
+    "total_populacao_geral": int(n_samples_geral),
+    "total_bruto": int(total_populacao_bruta),
     "demografia": resultados_demo,
     "dimensoes_avaliadas": colunas_dim_agrupadas,
-    "media_geral": df[colunas_dim_agrupadas].mean().round(2).to_dict(),
-    "alfa_cronbach": alfa_cronbach_resultados
+    "media_geral": df[colunas_dim_agrupadas].mean().round(2).to_dict() if n_samples > 0 else {},
+    "media_geral_clima": {d: v["media"] for d, v in estatisticas_dimensoes.items()},
+    "alfa_cronbach": alfa_cronbach_resultados,
+    "panorama_geral": {
+        "media_global": media_global,
+        "dp_global": dp_global,
+        "percentual_global": round((media_global / 6.0) * 100, 1),
+        "estatisticas_dimensoes": estatisticas_dimensoes,
+        "opcoes_filtros": opcoes_filtros
+    },
+    "perfis_respondentes": perfis_respondentes
 }
 
-json.dumps(resultado, cls=NumpyEncoder)
+json.dumps(resultado, cls=NumpyEncoder, allow_nan=False)
       `;
 
-            self.postMessage({ type: 'STATUS', mensagem: 'Passo 2/3: Executando PERMANOVA e testes de dispersão...', progresso: 75 });
-            const resultadoJSON = await motorPyodide.runPythonAsync(scriptPython);
-            self.postMessage({ type: 'STATUS', mensagem: 'Passo 3/3: Finalizando relatório...', progresso: 95 });
-            self.postMessage({ type: 'SUCESSO', payload: JSON.parse(resultadoJSON) });
+      self.postMessage({ type: 'STATUS', mensagem: 'Passo 2/3: Executando PERMANOVA (999 permutações) e testes de dispersão...', progresso: 75 });
+      const resultadoJSON = await motorPyodide.runPythonAsync(scriptPython);
+      self.postMessage({ type: 'STATUS', mensagem: 'Passo 3/3: Finalizando relatório...', progresso: 95 });
+      self.postMessage({ type: 'SUCESSO', payload: JSON.parse(resultadoJSON) });
 
-        } catch (erro) {
-            self.postMessage({ type: 'ERRO', payload: String(erro) });
-        }
+    } catch (erro) {
+      self.postMessage({ type: 'ERRO', payload: String(erro) });
     }
+  }
 };

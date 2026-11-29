@@ -5,7 +5,7 @@ import { db } from '../db/db';
 import { useNavigate } from 'react-router-dom';
 import {
   Cpu, ArrowLeft, Play, FileSpreadsheet,
-  Loader2, CheckCircle2, BarChart2, Download, RotateCcw
+  Loader2, CheckCircle2, CheckCircle, BarChart2, Download, RotateCcw
 } from 'lucide-react';
 
 export default function Processamento() {
@@ -217,7 +217,7 @@ export default function Processamento() {
     return (
       <div className="space-y-8">
         <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-          <Cpu className="text-blue-600" /> {t('menu.process', 'Processamento Estatístico')}
+          <Cpu className="text-indigo-600" /> {t('menu.process', 'Processamento Estatístico')}
         </h1>
         <p className="text-gray-600">
           Selecione um repositório categorizado para iniciar o motor analítico. Os cálculos são realizados localmente no seu dispositivo.
@@ -237,25 +237,28 @@ export default function Processamento() {
               <div
                 key={dataset.id}
                 onClick={() => abrirDataset(dataset)}
-                className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-blue-300 transition-all cursor-pointer group flex flex-col justify-between"
+                className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-indigo-300 transition-all cursor-pointer group flex flex-col justify-between"
               >
                 <div>
-                  <h3 className="font-bold text-gray-800 text-lg truncate group-hover:text-blue-600">
+                  <h3 className="font-bold text-gray-800 text-lg truncate group-hover:text-indigo-600">
                     {dataset.nome}
                   </h3>
                   <div className="mt-2 text-sm">
                     {dataset.estadoProcessamento ? (
-                      <span className="inline-flex items-center px-2 py-1 rounded-md bg-green-50 text-green-700 border border-green-200">
-                        Processado
-                      </span>
+                      
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                      <CheckCircle size={13} className="shrink-0 text-indigo-600" />
+                      Processado
+                    </span>
+                      
                     ) : (
-                      <span className="inline-flex items-center px-2 py-1 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
+                      <span className="inline-flex items-center px-2 py-1 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
                         Pronto para Análise
                       </span>
                     )}
                   </div>
                 </div>
-                <div className="mt-4 pt-3 border-t border-gray-100 flex items-center text-blue-600 text-sm font-medium">
+                <div className="mt-4 pt-3 border-t border-gray-100 flex items-center text-indigo-600 text-sm font-medium">
                   {dataset.estadoProcessamento ? 'Ver status' : 'Iniciar motor estatístico'} <Play size={16} className="ml-1" />
                 </div>
               </div>
@@ -280,7 +283,7 @@ export default function Processamento() {
           </button>
         )}
         <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-          {fase === 'processando' ? <Loader2 className="text-blue-600 animate-spin" /> : <Cpu className="text-blue-600" />}
+          {fase === 'processando' ? <Loader2 className="text-indigo-600 animate-spin" /> : <Cpu className="text-indigo-600" />}
           {datasetAtivo.nome}
         </h1>
       </div>
@@ -289,7 +292,7 @@ export default function Processamento() {
 
         {fase === 'preparacao' && (
           <div className="space-y-6">
-            <div className="w-20 h-20 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-4">
+            <div className="w-20 h-20 bg-indigo-50 text-indigo-600 rounded-full flex items-center justify-center mx-auto mb-4">
               <Cpu size={40} />
             </div>
             <h2 className="text-xl font-bold text-gray-800">Pronto para iniciar</h2>
@@ -298,7 +301,7 @@ export default function Processamento() {
             </p>
             <button
               onClick={iniciarAnalise}
-              className="px-8 py-3 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transition-colors inline-flex items-center gap-2 text-lg shadow-md hover:shadow-lg"
+              className="px-8 py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 transition-colors inline-flex items-center gap-2 text-lg shadow-md hover:shadow-lg"
             >
               <Play size={24} /> Rodar Análise
             </button>
@@ -311,12 +314,12 @@ export default function Processamento() {
 
             <div className="w-full bg-gray-100 rounded-full h-4 overflow-hidden">
               <div
-                className="bg-blue-600 h-4 transition-all duration-500 ease-out"
+                className="bg-indigo-600 h-4 transition-all duration-500 ease-out"
                 style={{ width: `${progresso}%` }}
               ></div>
             </div>
 
-            <p className="text-blue-600 font-medium animate-pulse">
+            <p className="text-indigo-600 font-medium animate-pulse">
               {mensagemProgresso}
             </p>
 
@@ -328,7 +331,7 @@ export default function Processamento() {
 
         {fase === 'concluido' && (
           <div className="space-y-6 py-4">
-            <div className="w-20 h-20 bg-green-50 text-green-500 rounded-full flex items-center justify-center mx-auto mb-4">
+            <div className="w-20 h-20 bg-indigo-50 text-indigo-500 rounded-full flex items-center justify-center mx-auto mb-4">
               <CheckCircle2 size={48} />
             </div>
             <h2 className="text-2xl font-bold text-gray-800">Análise Concluída!</h2>
@@ -347,14 +350,14 @@ export default function Processamento() {
 
               <button
                 onClick={iniciarAnalise}
-                className="flex items-center gap-2 px-5 py-2.5 bg-amber-50 text-amber-700 border border-amber-200 font-medium rounded-lg hover:bg-amber-100 transition-colors"
+                className="flex items-center gap-2 px-5 py-2.5 bg-indigo-50 text-indigo-700 border border-indigo-200 font-medium rounded-lg hover:bg-indigo-100 transition-colors"
               >
                 <RotateCcw size={18} /> Reprocessar
               </button>
 
               <button
                 onClick={() => navigate('/resultados')}
-                className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transition-colors shadow-md ml-2"
+                className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 transition-colors shadow-md ml-2"
               >
                 <BarChart2 size={20} /> Ver Resultados
               </button>
