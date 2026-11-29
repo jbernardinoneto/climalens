@@ -10,7 +10,10 @@ import {
     RotateCcw, Cloud, UserGroup, Blocks, CheckCheck,
     Layers, GitMerge,
     Earth,
-    Network
+    Network,
+    AdIcon,
+    Plus,
+    PlusCircle
 } from 'lucide-react';
 import {
     ResponsiveContainer, Tooltip as RechartsTooltip,
@@ -34,10 +37,10 @@ export default function Resultados() {
     const [parSelecionado, setParSelecionado] = useState(null);
 
     // Novos estados de navegabilidade
-    const [modoVisao, setModoVisao] = useState('microclimas'); // 'microclimas' | 'geral' | 'aditivo' | 'interacoes'
+    const [modoVisao, setModoVisao] = useState('microclimas');
     const [drawerCronbachAberto, setDrawerCronbachAberto] = useState(false);
     const [semImpactoAberto, setSemImpactoAberto] = useState(false);
-    const [filtroPostHoc, setFiltroPostHoc] = useState('significativas'); // 'significativas' | 'todas'
+    const [filtroPostHoc, setFiltroPostHoc] = useState('significativas');
     const [filtrosGerais, setFiltrosGerais] = useState({});
 
     // Reseta estados ao clicar no menu lateral principal da aplicação
@@ -382,7 +385,6 @@ export default function Resultados() {
                         >
                             <Cloud size={14} /> {t('resultsPage.viewOrganizationalClimate')}
                         </button>
-
                         <button
                             onClick={() => setModoVisao('microclimas')}
                             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${modoVisao === 'microclimas'
@@ -392,7 +394,6 @@ export default function Resultados() {
                         >
                             <UserGroup size={14} /> {t('resultsPage.viewGroupClimate')}
                         </button>
-
                         <button
                             onClick={() => setModoVisao('aditivo')}
                             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${modoVisao === 'aditivo'
@@ -400,7 +401,7 @@ export default function Resultados() {
                                 : 'text-slate-600 hover:text-slate-900'
                                 }`}
                         >
-                            <Earth size={14} /> {t('resultsPage.viewGlobalModel')}
+                            <PlusCircle size={14} /> {t('resultsPage.viewGlobalModel')}
                         </button>
                         <button
                             onClick={() => setModoVisao('interacoes')}
@@ -467,7 +468,7 @@ export default function Resultados() {
                             {/* CARD 1: LISTA DE VARIÁVEIS COM E SEM IMPACTO */}
                             <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-3.5">
                                 <div className="flex items-center justify-between gap-2">
-                                    <h2 className="text-base font-bold text-slate-900 tracking-tight">{t('resultsPage.permanovaHeading')}</h2>
+                                    <h2 className="text-lg font-bold text-slate-900">{t('resultsPage.permanovaHeading')}</h2>
                                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-50 text-sky-800 border border-sky-200">
                                         <Users size={13} /> {t('resultsPage.validRespondentsBadge', { count: resultados.total_populacao })}
                                     </span>
@@ -560,9 +561,9 @@ export default function Resultados() {
                             {dadosAtivos && (
                                 <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-3.5">
                                     <div className="border-b border-gray-100 pb-2.5">
-                                        <span className="text-base font-bold text-slate-900 block">
+                                        <h2 className="text-lg font-bold text-slate-900">
                                             {t('resultsPage.statisticalValidationTitle')}
-                                        </span>
+                                        </h2>
                                         <h3 className="text-sm font-medium text-slate-500 truncate mt-0.5" title={variavelAtual}>
                                             {variavelAtual}
                                         </h3>
@@ -662,7 +663,7 @@ export default function Resultados() {
                                         )}
                                     </div>
 
-                                    <div className="h-[400px] w-full mt-2">
+                                    <div className="h-[740px] w-full mt-2">
                                         <ResponsiveContainer width="100%" height="100%">
                                             <RadarChart cx="50%" cy="50%" outerRadius="72%" data={dadosRadarMicroclimas}>
                                                 <PolarGrid stroke="#e5e7eb" gridType="circle" />
@@ -700,7 +701,7 @@ export default function Resultados() {
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                                         <div>
                                             <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                                                <CheckCheck size={18} className="text-sky-800" /> {t('resultsPage.postHocTitle')}
+                                                {t('resultsPage.postHocTitle')}
                                             </h3>
                                             <p className="text-xs text-slate-400 mt-1">
                                                 {t('resultsPage.postHocSubtitle')}
@@ -819,7 +820,10 @@ export default function Resultados() {
 
                             </div>
                         )}
+                        
                     </div>
+                    
+                    
                 )
             )}
 
@@ -1422,9 +1426,9 @@ export default function Resultados() {
                                             ))}
                                         </div>
 
-                                        <div className="h-[420px] w-full mt-2">
+                                        <div className="h-[740px] w-full mt-2">
                                             <ResponsiveContainer width="100%" height="100%">
-                                                <RadarChart cx="50%" cy="50%" outerRadius="72%" data={dadosRadarInteracao}>
+                                                <RadarChart cx="50%" cy="50%" outerRadius="78%" data={dadosRadarInteracao}>
                                                     <PolarGrid stroke="#e5e7eb" gridType="circle" />
                                                     <PolarAngleAxis dataKey="dimensao" tick={{ fill: '#334155', fontSize: 11 }} />
                                                     <PolarRadiusAxis
