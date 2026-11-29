@@ -100,7 +100,7 @@ export default function Limpeza() {
                         type="checkbox" 
                         checked={colunasAtivas[col] !== false}
                         onChange={() => alternarColuna(col)}
-                        className="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500 cursor-pointer"
+                        className="w-4 h-4 accent-indigo-600 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500 cursor-pointer"
                       />
                       <span className={colunasAtivas[col] === false ? 'line-through text-gray-400' : ''}>
                         {col}
@@ -124,7 +124,7 @@ export default function Limpeza() {
                         type="checkbox" 
                         checked={linhaAtiva}
                         onChange={() => alternarLinha(index)}
-                        className="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500 cursor-pointer"
+                        className="w-4 h-4 accent-indigo-600 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500 cursor-pointer"
                       />
                     </td>
                     {colunas.map((col) => (

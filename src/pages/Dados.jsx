@@ -147,7 +147,7 @@ export default function Dados() {
           <button
             onClick={handleSalvarDados}
             disabled={!nomeRepositorio.trim() || !arquivo || carregando}
-            className="px-6 py-2 bg-[#0a2540] text-white font-medium rounded-lg hover:bg-opacity-90 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+            className="px-6 py-2 bg-indigo-600 text-white font-medium rounded-lg hover:bg-opacity-90 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
           >
             <FileUp size={20} />
             {carregando ? 'Processando...' : 'Salvar'}
