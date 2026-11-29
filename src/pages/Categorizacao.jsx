@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import {
@@ -12,6 +13,7 @@ const DIMENSOES_PADRAO = [
 ];
 
 export default function Categorizacao() {
+  const { t } = useTranslation();
   const datasets = useLiveQuery(() => db.datasets.toArray());
   const [datasetAtivo, setDatasetAtivo] = useState(null);
   const [mapeamento, setMapeamento] = useState({});
@@ -74,7 +76,7 @@ export default function Categorizacao() {
           dimensoes
         }
       });
-      alert("Mapeamento e dimensões salvos com sucesso!");
+      alert(t('categorizationPage.saveSuccessAlert'));
     }
   };
 
@@ -110,7 +112,7 @@ export default function Categorizacao() {
   };
 
   const removerDimensao = (dimParaRemover) => {
-    if (window.confirm(`Tem certeza que deseja apagar a dimensão "${dimParaRemover}"? As colunas associadas a ela perderão o mapeamento.`)) {
+    if (window.confirm(t('categorizationPage.confirmDeleteDimension', { name: dimParaRemover }))) {
       setDimensoes(dimensoes.filter(d => d !== dimParaRemover));
 
       setMapeamento(prev => {
@@ -129,7 +131,7 @@ export default function Categorizacao() {
     return (
       <div className="space-y-8">
         <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-          <Tags className="text-sky-800" /> Definição de Variáveis
+          <Tags className="text-sky-800" /> {t('categorizationPage.pageTitle')}
         </h1>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {datasets?.map((dataset) => {
@@ -149,19 +151,19 @@ export default function Categorizacao() {
                   <h3 className="font-bold text-gray-800 text-lg truncate" title={dataset.nome}>
                     {dataset.nome}
                   </h3>
-                  <p className="text-sm text-gray-500 mt-1">Mapear colunas e perguntas</p>
+                  <p className="text-sm text-gray-500 mt-1">{t('categorizationPage.cardSubtitle')}</p>
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-gray-100">
                   {jaCategorizado ? (
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-100 text-sky-800 border border-sky-400">
                       <CheckCircle size={13} className="shrink-0 text-sky-800" />
-                      Variáveis associadas ({colunasAssociadas})
+                      {t('categorizationPage.associatedBadge', { count: colunasAssociadas })}
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600 border border-gray-200">
                       <AlertCircle size={13} className="shrink-0 text-gray-500" />
-                      Pendente de associação
+                      {t('categorizationPage.pendingBadge')}
                     </span>
                   )}
                 </div>
@@ -180,15 +182,15 @@ export default function Categorizacao() {
           <button onClick={() => setDatasetAtivo(null)} className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors">
             <ArrowLeft size={20} />
           </button>
-          <h1 className="text-2xl font-bold text-gray-800">Associar: {datasetAtivo.nome}</h1>
+          <h1 className="text-2xl font-bold text-gray-800">{t('categorizationPage.associateTitle', { name: datasetAtivo.nome })}</h1>
         </div>
 
         <div className="flex items-center gap-3">
           <button onClick={() => setModalDimensoesAberto(true)} className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition-colors shadow-sm">
-            <Tags size={18} /> Dimensões
+            <Tags size={18} /> {t('categorizationPage.dimensionsButton')}
           </button>
           <button onClick={salvarMapeamento} className="flex items-center gap-2 px-6 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-opacity-90 transition-colors shadow-sm">
-            <Save size={18} /> Salvar Mapeamento
+            <Save size={18} /> {t('categorizationPage.saveMappingButton')}
           </button>
         </div>
       </div>
@@ -197,9 +199,9 @@ export default function Categorizacao() {
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-gray-50 border-b border-gray-200">
-              <th className="p-4 font-semibold text-gray-700">Coluna Original (Planilha)</th>
-              <th className="p-4 font-semibold text-gray-700">Classificação</th>
-              <th className="p-4 font-semibold text-gray-700 w-48">Ações Avançadas</th>
+              <th className="p-4 font-semibold text-gray-700">{t('categorizationPage.originalColumnHeader')}</th>
+              <th className="p-4 font-semibold text-gray-700">{t('categorizationPage.classificationHeader')}</th>
+              <th className="p-4 font-semibold text-gray-700 w-48">{t('categorizationPage.advancedActionsHeader')}</th>
             </tr>
           </thead>
           <tbody>
@@ -224,9 +226,9 @@ export default function Categorizacao() {
                         'bg-gray-50 border-gray-200 text-gray-500'
                       }`}
                     >
-                      <option value="" disabled>Selecione uma classificação...</option>
-                      <option value="demo">Variável Demográfica</option>
-                      <optgroup label="Dimensões do Clima">
+                      <option value="" disabled>{t('categorizationPage.selectClassificationPlaceholder')}</option>
+                      <option value="demo">{t('categorizationPage.demographicOption')}</option>
+                      <optgroup label={t('categorizationPage.climateDimensionsGroup')}>
                         {dimensoes.map(dim => (
                           <option key={dim} value={`dim-${dim}`}>{dim}</option>
                         ))}
@@ -240,7 +242,7 @@ export default function Categorizacao() {
                         className="flex items-center justify-center gap-2 px-3 py-1.5 w-full bg-sky-100 hover:bg-sky-400 text-sky-800 rounded-lg text-sm font-medium transition-colors"
                       >
                         <Settings2 size={16} />
-                        {Object.keys(mapInfo.agrupamentos || {}).length > 0 ? 'Editar Regras' : 'Agrupar'}
+                        {Object.keys(mapInfo.agrupamentos || {}).length > 0 ? t('categorizationPage.editRulesButton') : t('categorizationPage.groupButton')}
                       </button>
                     )}
                   </td>
@@ -257,7 +259,7 @@ export default function Categorizacao() {
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden">
             <div className="p-5 border-b border-gray-200 flex justify-between items-center bg-gray-50">
               <h3 className="text-lg font-bold text-sky-800 flex items-center gap-2">
-                <Tags size={20} className="text-sky-800" /> Gerenciar Dimensões
+                <Tags size={20} className="text-sky-800" /> {t('categorizationPage.manageDimensionsTitle')}
               </h3>
               <button onClick={() => setModalDimensoesAberto(false)} className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-200 rounded-lg transition-colors">
                 <X size={20} />
@@ -268,7 +270,7 @@ export default function Categorizacao() {
               <div className="flex gap-2 mb-6">
                 <input
                   type="text"
-                  placeholder="Nova dimensão (ex: Inovação)"
+                  placeholder={t('categorizationPage.newDimensionPlaceholder')}
                   value={novaDimensao}
                   onChange={(e) => setNovaDimensao(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && adicionarDimensao()}
@@ -279,19 +281,19 @@ export default function Categorizacao() {
                   disabled={!novaDimensao.trim()}
                   className="px-4 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-opacity-90 disabled:opacity-50 transition-colors flex items-center gap-1"
                 >
-                  <Plus size={18} /> Adicionar
+                  <Plus size={18} /> {t('categorizationPage.addButton')}
                 </button>
               </div>
 
               <div className="space-y-2">
-                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Dimensões Disponíveis</p>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">{t('categorizationPage.availableDimensionsLabel')}</p>
                 {dimensoes.map((dim) => (
                   <div key={dim} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-100">
                     <span className="font-medium text-gray-700">{dim}</span>
                     <button
                       onClick={() => removerDimensao(dim)}
                       className="p-1.5 text-gray-400 hover:text-sky-800 hover:bg-sky-100 rounded-md transition-colors"
-                      title="Apagar dimensão"
+                      title={t('categorizationPage.deleteDimensionTitle')}
                     >
                       <Trash2 size={16} />
                     </button>
@@ -309,8 +311,8 @@ export default function Categorizacao() {
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
             <div className="p-5 border-b border-gray-200 flex justify-between items-center bg-gray-50">
               <div>
-                <h3 className="text-lg font-bold text-gray-800">Agrupar Respostas</h3>
-                <p className="text-sm text-gray-500">Variável: <span className="font-semibold text-sky-800">{colunaEmEdicao}</span></p>
+                <h3 className="text-lg font-bold text-gray-800">{t('categorizationPage.groupAnswersTitle')}</h3>
+                <p className="text-sm text-gray-500">{t('categorizationPage.variableLabel', { column: colunaEmEdicao })}</p>
               </div>
               <button onClick={() => setModalAberto(false)} className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-200 rounded-lg transition-colors">
                 <X size={20} />
@@ -319,7 +321,7 @@ export default function Categorizacao() {
             <div className="p-5 overflow-y-auto flex-1">
               <div className="flex items-start gap-3 p-3 bg-sky-100 text-sky-800 rounded-lg mb-6 text-sm">
                 <AlertCircle size={20} className="shrink-0 mt-0.5" />
-                <p>Escreva o novo nome ao lado da resposta original. Respostas com mesmo nome são unificadas.</p>
+                <p>{t('categorizationPage.groupHelpText')}</p>
               </div>
               <div className="space-y-3">
                 {valoresUnicos.map((valorOriginal) => {
@@ -329,7 +331,7 @@ export default function Categorizacao() {
                       <div className="flex-1 truncate font-medium text-gray-700" title={valorOriginal}>{valorOriginal}</div>
                       <div className="text-gray-400 shrink-0">➜</div>
                       <div className="flex-1">
-                        <input type="text" placeholder="Manter original" value={valorAtual} onChange={(e) => atualizarAgrupamento(valorOriginal, e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-1000 outline-none text-sm" />
+                        <input type="text" placeholder={t('categorizationPage.keepOriginalPlaceholder')} value={valorAtual} onChange={(e) => atualizarAgrupamento(valorOriginal, e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-1000 outline-none text-sm" />
                       </div>
                     </div>
                   );
@@ -337,7 +339,7 @@ export default function Categorizacao() {
               </div>
             </div>
             <div className="p-4 border-t border-gray-200 bg-gray-50 flex justify-end">
-              <button onClick={() => setModalAberto(false)} className="px-6 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-opacity-90">Concluir</button>
+              <button onClick={() => setModalAberto(false)} className="px-6 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-opacity-90">{t('categorizationPage.doneButton')}</button>
             </div>
           </div>
         </div>

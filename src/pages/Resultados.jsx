@@ -160,17 +160,17 @@ export default function Resultados() {
         return (
             <div className="space-y-8">
                 <h1 className="text-2xl font-bold flex items-center gap-2 text-slate-900" style={{ color: COR_PRIMARIA }}>
-                    <BarChart2 className="text-sky-800" /> Resultados Analíticos
+                    <BarChart2 className="text-sky-800" /> {t('resultsPage.pageTitle')}
                 </h1>
                 <p className="text-sm text-slate-600">
-                    Selecione um repositório processado para investigar microclimas organizacionais ou explorar o panorama geral da instituição.
+                    {t('resultsPage.selectRepoDescription')}
                 </p>
                 {!datasets ? (
-                    <p className="text-sm text-slate-400">A carregar...</p>
+                    <p className="text-sm text-slate-400">{t('resultsPage.loading')}</p>
                 ) : repositoriosProcessados.length === 0 ? (
                     <div className="text-center py-10 bg-white border border-gray-200 rounded-xl border-dashed">
                         <FileSpreadsheet className="mx-auto h-12 w-12 text-slate-400 mb-3" />
-                        <p className="text-sm text-slate-500">Nenhum repositório com análise supervisionada concluída.</p>
+                        <p className="text-sm text-slate-500">{t('resultsPage.emptyRepos')}</p>
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -194,11 +194,11 @@ export default function Resultados() {
                                             {dataset.nome}
                                         </h3>
                                         <p className="text-sm text-slate-500 mt-2">
-                                            <span className="font-semibold text-slate-800">{qtdSig}</span> variáveis com impacto comprovado
+                                            <span className="font-semibold text-slate-800">{qtdSig}</span> {t('resultsPage.provenImpactCount', { count: qtdSig }).replace(`${qtdSig} `, '')}
                                         </p>
                                     </div>
                                     <div className="mt-4 pt-3 border-t border-gray-100 flex items-center text-sm font-semibold text-sky-800">
-                                        Abrir Painéis <BarChart2 size={16} className="ml-1" />
+                                        {t('resultsPage.openPanels')} <BarChart2 size={16} className="ml-1" />
                                     </div>
                                 </div>
                             );
@@ -332,20 +332,20 @@ export default function Resultados() {
     // Títulos e subtítulos dinâmicos
     const titulosVisao = {
         microclimas: {
-            titulo: 'Clima de Grupo',
-            subtitulo: 'Análise multivariada de microclimas por variáveis demográficas (PERMANOVA)'
+            titulo: t('resultsPage.views.microclimasTitle'),
+            subtitulo: t('resultsPage.views.microclimasSubtitle')
         },
         geral: {
-            titulo: 'Clima Organizacional',
-            subtitulo: 'Panorama descritivo geral e recortes demográficos'
+            titulo: t('resultsPage.views.geralTitle'),
+            subtitulo: t('resultsPage.views.geralSubtitle')
         },
         aditivo: {
-            titulo: 'Modelo Aditivo Global',
-            subtitulo: 'PERMANOVA multifatorial com somas de quadrados marginais (Tipo II)'
+            titulo: t('resultsPage.views.aditivoTitle'),
+            subtitulo: t('resultsPage.views.aditivoSubtitle')
         },
         interacoes: {
-            titulo: 'Interações 2×2',
-            subtitulo: 'Detecção de microclimas combinados via PERMANOVA fatorial (VarA + VarB + VarA×VarB)'
+            titulo: t('resultsPage.views.interacoesTitle'),
+            subtitulo: t('resultsPage.views.interacoesSubtitle')
         }
     };
 
@@ -358,7 +358,7 @@ export default function Resultados() {
                     <button
                         onClick={() => setDatasetAtivo(null)}
                         className="p-2 bg-gray-100 hover:bg-gray-200 text-slate-700 rounded-lg transition-colors"
-                        title="Voltar aos repositórios"
+                        title={t('resultsPage.backToReposTitle')}
                     >
                         <ArrowLeft size={18} />
                     </button>
@@ -380,7 +380,7 @@ export default function Resultados() {
                                 : 'text-slate-600 hover:text-slate-900'
                                 }`}
                         >
-                            <Cloud size={14} /> Clima Organizacional
+                            <Cloud size={14} /> {t('resultsPage.viewOrganizationalClimate')}
                         </button>
 
                         <button
@@ -390,7 +390,7 @@ export default function Resultados() {
                                 : 'text-slate-600 hover:text-slate-900'
                                 }`}
                         >
-                            <UserGroup size={14} /> Clima de grupos
+                            <UserGroup size={14} /> {t('resultsPage.viewGroupClimate')}
                         </button>
 
                         <button
@@ -400,7 +400,7 @@ export default function Resultados() {
                                 : 'text-slate-600 hover:text-slate-900'
                                 }`}
                         >
-                            <Earth size={14} /> Modelo Global
+                            <Earth size={14} /> {t('resultsPage.viewGlobalModel')}
                         </button>
                         <button
                             onClick={() => setModoVisao('interacoes')}
@@ -409,7 +409,7 @@ export default function Resultados() {
                                 : 'text-slate-600 hover:text-slate-900'
                                 }`}
                         >
-                            <Network size={14} /> Interações 2×2
+                            <Network size={14} /> {t('resultsPage.viewInteractions')}
                         </button>
                     </div>
 
@@ -418,10 +418,10 @@ export default function Resultados() {
                         <button
                             onClick={() => setDrawerCronbachAberto(true)}
                             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:text-sky-800 hover:bg-sky-50 border border-gray-200 hover:border-sky-200 transition-colors"
-                            title="Verificar consistência interna das dimensões"
+                            title={t('resultsPage.cronbachTooltip')}
                         >
                             <Blocks size={15} className="text-sky-800" />
-                            Alpha de Cronbach
+                            {t('resultsPage.cronbachButton')}
                         </button>
                     )}
                 </div>
@@ -442,17 +442,11 @@ export default function Resultados() {
             {/* ===================================================================== */}
             {modoVisao === 'microclimas' && (
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 leading-relaxed">
-                    <p className="font-semibold text-slate-800 mb-1.5">Como interpretar os resultados:</p>
+                    <p className="font-semibold text-slate-800 mb-1.5">{t('resultsPage.howToInterpretTitle')}</p>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                        <p>
-                            <strong className="text-slate-800">1. PERMANOVA (p &lt; 0,05):</strong> indica se a variável separa microclimas. O <strong className="text-slate-800">R²</strong> mostra o quanto ela explica da variação do clima (1%–5,9% pequeno; 6%–13,9% médio; &ge; 14% grande. Cohen, 1988).
-                        </p>
-                        <p>
-                            <strong className="text-slate-800">2. PERMDISP:</strong> verifica se a diferença é um deslocamento real entre médias (p &ge; 0,05) ou se há dispersão desigual nos grupos (p &lt; 0,05).
-                        </p>
-                        <p>
-                            <strong className="text-slate-800">3. Radar e Post-Hoc:</strong> o gráfico compara os grupos à média geral; o Post-Hoc (FDR &lt; 0,05) aponta em quais dimensões a diferença se concentra.
-                        </p>
+                        <p>{t('resultsPage.interpretMicroclimas1')}</p>
+                        <p>{t('resultsPage.interpretMicroclimas2')}</p>
+                        <p>{t('resultsPage.interpretMicroclimas3')}</p>
                     </div>
                 </div>
             )}
@@ -460,9 +454,9 @@ export default function Resultados() {
                 variaveisSignificativas.length === 0 ? (
                     <div className="bg-white p-8 rounded-xl border border-gray-200 text-center shadow-sm">
                         <ShieldCheck size={48} className="mx-auto text-emerald-500 mb-4" />
-                        <h2 className="text-xl font-bold text-slate-900 mb-2">Clima Organizacional Homogêneo</h2>
+                        <h2 className="text-xl font-bold text-slate-900 mb-2">{t('resultsPage.homogeneousClimateTitle')}</h2>
                         <p className="text-sm text-slate-600 max-w-lg mx-auto">
-                            Nenhuma das variáveis demográficas testadas apresentou impacto estatístico comprovado (PERMANOVA p &ge; 0,05). A percepção do clima é sistêmica entre os grupos avaliados.
+                            {t('resultsPage.homogeneousClimateDescription')}
                         </p>
                     </div>
                 ) : (
@@ -473,14 +467,14 @@ export default function Resultados() {
                             {/* CARD 1: LISTA DE VARIÁVEIS COM E SEM IMPACTO */}
                             <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-3.5">
                                 <div className="flex items-center justify-between gap-2">
-                                    <h2 className="text-base font-bold text-slate-900 tracking-tight">PERMANOVA</h2>
+                                    <h2 className="text-base font-bold text-slate-900 tracking-tight">{t('resultsPage.permanovaHeading')}</h2>
                                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-50 text-sky-800 border border-sky-200">
-                                        <Users size={13} /> {resultados.total_populacao} respondentes válidos
+                                        <Users size={13} /> {t('resultsPage.validRespondentsBadge', { count: resultados.total_populacao })}
                                     </span>
                                 </div>
                                 <div className="flex items-center justify-between pt-1">
                                     <h2 className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                                        Variáveis com Impacto Comprovado (p &lt; 0,05)
+                                        {t('resultsPage.significantVarsHeading')}
                                     </h2>
                                     <span className="text-xs font-semibold text-sky-800 bg-sky-50 px-2 py-0.5 rounded-full">
                                         {variaveisSignificativas.length}
@@ -526,7 +520,7 @@ export default function Resultados() {
                                     <div className="pt-4 mt-2 border-t border-gray-100">
                                         <div className="flex items-center justify-between mb-2.5">
                                             <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                                Sem Impacto Comprovado (p &ge; 0,05)
+                                                {t('resultsPage.nonSignificantVarsHeading')}
                                             </h3>
                                             <span className="text-xs font-medium text-slate-400 bg-gray-100 px-2 py-0.5 rounded-full">
                                                 {variaveisInsignificantes.length}
@@ -567,7 +561,7 @@ export default function Resultados() {
                                 <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-3.5">
                                     <div className="border-b border-gray-100 pb-2.5">
                                         <span className="text-base font-bold text-slate-900 block">
-                                            Validação Estatística
+                                            {t('resultsPage.statisticalValidationTitle')}
                                         </span>
                                         <h3 className="text-sm font-medium text-slate-500 truncate mt-0.5" title={variavelAtual}>
                                             {variavelAtual}
@@ -577,19 +571,19 @@ export default function Resultados() {
                                     {/* R² e PERMANOVA lado a lado */}
                                     <div className="grid grid-cols-2 gap-2.5">
                                         <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                                            <p className="text-xs font-medium text-slate-600">Explicação (R²)</p>
+                                            <p className="text-xs font-medium text-slate-600">{t('resultsPage.explanationR2Label')}</p>
                                             <p className="text-xl font-bold text-sky-800 mt-0.5">
                                                 {(dadosAtivos.r2 * 100).toFixed(1).replace('.', ',')}%
                                             </p>
-                                            <p className="text-[11px] text-slate-400">da variância</p>
+                                            <p className="text-[11px] text-slate-400">{t('resultsPage.varianceSublabel')}</p>
                                         </div>
 
                                         <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                                            <p className="text-xs font-medium text-slate-600">PERMANOVA</p>
+                                            <p className="text-xs font-medium text-slate-600">{t('resultsPage.permanovaHeading')}</p>
                                             <p className="text-base font-bold text-slate-900 font-mono mt-1">
                                                 p = {formatarPValor(dadosAtivos.p_permanova)}
                                             </p>
-                                            <p className="text-[11px] text-slate-400">{(resultados.n_permutacoes || 999).toLocaleString('pt-BR')} permutações</p>
+                                            <p className="text-[11px] text-slate-400">{t('resultsPage.permutationsLabel', { count: (resultados.n_permutacoes || 999).toLocaleString('pt-BR') })}</p>
                                         </div>
                                     </div>
 
@@ -597,7 +591,7 @@ export default function Resultados() {
                                     <div className="p-3 rounded-lg border bg-slate-50 border-sky-200">
                                         <div className="flex items-center justify-between text-xs font-medium mb-1">
                                             <span className="text-slate-600">
-                                                Validação PERMDISP
+                                                {t('resultsPage.permdispValidationLabel')}
                                             </span>
                                             <span className="font-mono text-[11px] text-sky-800">
                                                 p = {formatarPValor(dadosAtivos.p_permdisp)}
@@ -607,12 +601,12 @@ export default function Resultados() {
                                             {dadosAtivos.dispersao_diferente ? (
                                                 <>
                                                     <AlertTriangle size={15} className="text-sky-800 shrink-0" />
-                                                    <span className="text-xs font-semibold text-sky-800">Efeito Misto (Local + Dispersão)</span>
+                                                    <span className="text-xs font-semibold text-sky-800">{t('resultsPage.mixedEffectLabel')}</span>
                                                 </>
                                             ) : (
                                                 <>
                                                     <CheckCircle size={15} className="text-sky-800 shrink-0" />
-                                                    <span className="text-xs font-semibold text-sky-800">Deslocamento Estrutural Real</span>
+                                                    <span className="text-xs font-semibold text-sky-800">{t('resultsPage.structuralShiftLabel')}</span>
                                                 </>
                                             )}
                                         </div>
@@ -628,7 +622,7 @@ export default function Resultados() {
                                 {/* RADAR COMPARATIVO DOS GRUPOS (DESTAQUE VISUAL IMEDIATO) */}
                                 <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
                                     <h2 className="text-lg font-bold text-slate-900">
-                                        Perfil do Clima de Grupos
+                                        {t('resultsPage.groupClimateProfileTitle')}
                                     </h2>
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
                                         <div>
@@ -654,14 +648,14 @@ export default function Resultados() {
                                                 <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
                                                 <div>
                                                     <span className="font-semibold">
-                                                        Categorias omitidas da inferência (n &lt; 5):
+                                                        {t('resultsPage.omittedCategoriesPrefix')}
                                                     </span>{' '}
                                                     {Object.entries(dadosAtivos.categorias_omitidas)
                                                         .map(([cat, n]) => `${cat} (n = ${n})`)
                                                         .join(', ')}
                                                     .{' '}
                                                     <span className="text-amber-700">
-                                                        Total analisado nesta variável: n = {dadosAtivos.n_utilizado}. Os registros permanecem disponíveis na visão descritiva geral.
+                                                        {t('resultsPage.omittedCategoriesSuffix', { n: dadosAtivos.n_utilizado })}
                                                     </span>
                                                 </div>
                                             </div>
@@ -683,7 +677,7 @@ export default function Resultados() {
                                                 <RechartsTooltip content={<CustomTooltip />} />
                                                 <Legend wrapperStyle={{ paddingTop: '14px', fontSize: '12px' }} />
 
-                                                <Radar name="Média Geral" dataKey="Média Geral" stroke="#64748b" fill="none" strokeDasharray="4 4" strokeWidth={2} />
+                                                <Radar name={t('resultsPage.generalMeanLabel')} dataKey="Média Geral" stroke="#64748b" fill="none" strokeDasharray="4 4" strokeWidth={2} />
 
                                                 {dadosAtivos.categorias.map((cat, idx) => (
                                                     <Radar
@@ -706,10 +700,10 @@ export default function Resultados() {
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                                         <div>
                                             <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                                                <CheckCheck size={18} className="text-sky-800" /> Validação Post-Hoc por Dimensão (Kruskal-Wallis + FDR)
+                                                <CheckCheck size={18} className="text-sky-800" /> {t('resultsPage.postHocTitle')}
                                             </h3>
                                             <p className="text-xs text-slate-400 mt-1">
-                                                Correção Benjamini-Hochberg para falsos positivos (FDR &lt; 0,05 em destaque).
+                                                {t('resultsPage.postHocSubtitle')}
                                             </p>
                                         </div>
 
@@ -720,14 +714,14 @@ export default function Resultados() {
                                                     className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${filtroPostHoc === 'todas' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
                                                         }`}
                                                 >
-                                                    Todas ({dimensoes.length})
+                                                    {t('resultsPage.filterAll', { count: dimensoes.length })}
                                                 </button>
                                                 <button
                                                     onClick={() => setFiltroPostHoc('significativas')}
                                                     className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${filtroPostHoc === 'significativas' ? 'bg-white text-sky-800 shadow-sm' : 'text-slate-500'
                                                         }`}
                                                 >
-                                                    Significativas ({qtdPostHocSig})
+                                                    {t('resultsPage.filterSignificant', { count: qtdPostHocSig })}
                                                 </button>
                                             </div>
                                         )}
@@ -760,14 +754,14 @@ export default function Resultados() {
                                                                         ? 'bg-white border-sky-200 text-sky-800 font-semibold'
                                                                         : 'bg-white border-gray-200 text-slate-500'
                                                                         }`}
-                                                                    title="Tamanho de efeito Eta-quadrado de Kruskal-Wallis (η²H)"
+                                                                    title={t('resultsPage.eta2Title')}
                                                                 >
                                                                     η²<sub>H</sub> = {Number(stats.eta2_h ?? stats.epsilon2).toFixed(3).replace('.', ',')}
                                                                 </span>
                                                             )}
                                                             <span
                                                                 className="px-2 py-0.5 rounded bg-white border border-gray-200 text-slate-600"
-                                                                title="P-valor bruto de Kruskal-Wallis"
+                                                                title={t('resultsPage.kwTitle')}
                                                             >
                                                                 KW: p = {formatarPValor(stats.p_raw)}
                                                             </span>
@@ -776,7 +770,7 @@ export default function Resultados() {
                                                                     ? 'bg-sky-200 border-sky-400 text-sky-800'
                                                                     : 'bg-gray-100 border-gray-200 text-slate-500'
                                                                     }`}
-                                                                title="P-valor ajustado por False Discovery Rate"
+                                                                title={t('resultsPage.fdrTitle')}
                                                             >
                                                                 FDR: p = {formatarPValor(stats.p_fdr)}
                                                             </span>
@@ -787,7 +781,7 @@ export default function Resultados() {
                                                     {temDunn && (
                                                         <div className="mt-2.5 pt-2.5 border-t border-sky-200/70">
                                                             <p className="text-[11px] font-semibold text-sky-800/80 mb-1.5">
-                                                                Teste de Dunn par-a-par (BH ajustado):
+                                                                {t('resultsPage.dunnHeading')}
                                                             </p>
                                                             <div className="flex flex-wrap gap-1.5">
                                                                 {stats.dunn.map((par, idx) => (
@@ -814,9 +808,9 @@ export default function Resultados() {
 
                                         {qtdPostHocSig === 0 && (
                                             <div className="bg-slate-50 p-4 rounded-lg border border-slate-200 mt-2">
-                                                <p className="text-sm text-slate-800 font-semibold mb-1">Efeito Sistêmico (Padrão Multivariado)</p>
+                                                <p className="text-sm text-slate-800 font-semibold mb-1">{t('resultsPage.systemicEffectTitle')}</p>
                                                 <p className="text-xs text-slate-500 leading-relaxed">
-                                                    A diferença entre os grupos é comprovada globalmente na PERMANOVA, mas dilui-se suavemente ao longo de todo o instrumento sem concentrar ruptura isolada numa única dimensão após a correção FDR.
+                                                    {t('resultsPage.systemicEffectDescription')}
                                                 </p>
                                             </div>
                                         )}
@@ -841,14 +835,14 @@ export default function Resultados() {
                             <div className="flex items-center justify-between">
                                 <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                                     <SlidersHorizontal size={16} className="text-sky-800" />
-                                    Filtros
+                                    {t('resultsPage.filtersTitle')}
                                 </h3>
                                 {dadosVisaoGeral.temFiltro && (
                                     <button
                                         onClick={() => setFiltrosGerais({})}
                                         className="inline-flex items-center gap-1 text-xs font-semibold text-sky-800 hover:text-sky-800"
                                     >
-                                        <RotateCcw size={13} /> Limpar filtros
+                                        <RotateCcw size={13} /> {t('resultsPage.clearFilters')}
                                     </button>
                                 )}
                             </div>
@@ -864,7 +858,7 @@ export default function Resultados() {
                                             onChange={(e) => setFiltrosGerais(prev => ({ ...prev, [coluna]: e.target.value }))}
                                             className="w-full text-xs rounded-lg border border-gray-300 bg-gray-50 px-2.5 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white"
                                         >
-                                            <option value="TODOS">Todos os participantes</option>
+                                            <option value="TODOS">{t('resultsPage.allParticipantsOption')}</option>
                                             {opcoes.map(op => (
                                                 <option key={op} value={op}>{op}</option>
                                             ))}
@@ -880,24 +874,24 @@ export default function Resultados() {
                         <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm md:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div>
                                 <span className="text-base font-bold text-slate-900 block">
-                                    Indicador Geral de Clima Organizacional
+                                    {t('resultsPage.generalClimateIndicatorTitle')}
                                 </span>
                                 <div className="flex items-baseline gap-3 mt-1.5">
                                     <span className="text-4xl font-extrabold text-sky-800">
                                         {dadosVisaoGeral.percentualGlobal.toFixed(1).replace('.', ',')}%
                                     </span>
                                     <span className="text-sm text-slate-600 font-medium">
-                                        (Média {dadosVisaoGeral.mediaGlobal.toFixed(2).replace('.', ',')} de 6,00)
+                                        {t('resultsPage.meanOfSix', { media: dadosVisaoGeral.mediaGlobal.toFixed(2).replace('.', ',') })}
                                     </span>
                                 </div>
                                 <p className="text-xs text-slate-400 mt-1.5">
-                                    Síntese global das {dimensoes.length} dimensões avaliadas no recorte atual.
+                                    {t('resultsPage.globalSynthesisDescription', { count: dimensoes.length })}
                                 </p>
                             </div>
 
                             {dadosVisaoGeral.temFiltro && dadosVisaoGeral.n > 0 && (
                                 <div className="px-4 py-3 rounded-xl border text-right shrink-0 bg-sky-50 border-sky-500 text-sky-800">
-                                    <p className="text-xs font-medium">Comparado à organização</p>
+                                    <p className="text-xs font-medium">{t('resultsPage.comparedToOrg')}</p>
                                     <p className="text-xl font-bold mt-0.5">
                                         {dadosVisaoGeral.diferencaPerc > 0 ? '+' : ''}
                                         {dadosVisaoGeral.diferencaPerc.toFixed(1).replace('.', ',')}%
@@ -907,17 +901,20 @@ export default function Resultados() {
                         </div>
 
                         <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex flex-col justify-center">
-                            <span className="text-base font-bold text-slate-900">Amostra do Recorte</span>
+                            <span className="text-base font-bold text-slate-900">{t('resultsPage.sampleSliceTitle')}</span>
                             <div className="flex items-baseline gap-2 mt-1.5">
                                 <span className="text-3xl font-bold text-slate-900">{dadosVisaoGeral.n}</span>
                                 <span className="text-sm text-slate-500">
-                                    de {dadosVisaoGeral.total} respondentes ({((dadosVisaoGeral.n / (dadosVisaoGeral.total || 1)) * 100).toFixed(0)}%)
+                                    {t('resultsPage.sampleOfTotal', {
+                                        total: dadosVisaoGeral.total,
+                                        percent: ((dadosVisaoGeral.n / (dadosVisaoGeral.total || 1)) * 100).toFixed(0)
+                                    })}
                                 </span>
                             </div>
                             {dadosVisaoGeral.n > 0 && dadosVisaoGeral.n < 5 && (
                                 <p className="flex items-center gap-1.5 text-xs text-amber-600 mt-1.5 font-medium">
                                     <AlertTriangle size={14} className="shrink-0" />
-                                    <span>Subamostra reduzida. Interprete com cautela.</span>
+                                    <span>{t('resultsPage.smallSampleWarning')}</span>
                                 </p>
                             )}
                         </div>
@@ -925,17 +922,17 @@ export default function Resultados() {
 
                     {dadosVisaoGeral.n === 0 ? (
                         <div className="bg-white p-8 rounded-xl border border-gray-200 text-center">
-                            <p className="text-sm text-slate-600 font-medium">Nenhum participante corresponde simultaneamente aos filtros selecionados.</p>
+                            <p className="text-sm text-slate-600 font-medium">{t('resultsPage.noMatchingParticipants')}</p>
                         </div>
                     ) : (
                         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                             {/* RADAR DO CLIMA GERAL */}
                             <div className="lg:col-span-7 bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-                                <h3 className="text-lg font-bold text-slate-900">Perfil do Clima Organizacional</h3>
+                                <h3 className="text-lg font-bold text-slate-900">{t('resultsPage.orgClimateProfileTitle')}</h3>
                                 <p className="text-xs text-slate-400 mt-0.5 mb-2">
                                     {dadosVisaoGeral.temFiltro
-                                        ? 'Comparativo entre o recorte selecionado e a média global da organização'
-                                        : 'Perfil do clima organizacional por dimensões.'}
+                                        ? t('resultsPage.radarSliceVsGlobal')
+                                        : t('resultsPage.radarOrgByDim')}
                                 </p>
 
                                 <div className="h-[390px] w-full">
@@ -955,7 +952,7 @@ export default function Resultados() {
 
                                             {dadosVisaoGeral.temFiltro && (
                                                 <Radar
-                                                    name="Geral"
+                                                    name={t('resultsPage.generalSeries')}
                                                     dataKey="Geral"
                                                     stroke="#94a3b8"
                                                     fill="none"
@@ -965,7 +962,7 @@ export default function Resultados() {
                                             )}
 
                                             <Radar
-                                                name={dadosVisaoGeral.temFiltro ? 'Recorte Selecionado' : 'Geral'}
+                                                name={dadosVisaoGeral.temFiltro ? t('resultsPage.selectedSliceSeries') : t('resultsPage.generalSeries')}
                                                 dataKey={dadosVisaoGeral.temFiltro ? 'Recorte Selecionado' : 'Geral'}
                                                 stroke="#083344"
                                                 fill="#083344"
@@ -979,8 +976,8 @@ export default function Resultados() {
 
                             {/* RANKING HORIZONTAL DAS DIMENSÕES */}
                             <div className="lg:col-span-5 bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-                                <h3 className="text-lg font-bold text-slate-900">Indicadores por Dimensão</h3>
-                                <p className="text-xs text-slate-400 mt-0.5 mb-4">Ordenados do maior nível de satisfação ao mais crítico</p>
+                                <h3 className="text-lg font-bold text-slate-900">{t('resultsPage.indicatorsByDimTitle')}</h3>
+                                <p className="text-xs text-slate-400 mt-0.5 mb-4">{t('resultsPage.indicatorsByDimSubtitle')}</p>
 
                                 <div className="space-y-3.5">
                                     {Object.entries(dadosVisaoGeral.statsDim)
@@ -998,7 +995,11 @@ export default function Resultados() {
                                                         <span className="text-sm font-medium text-slate-700 truncate" title={dim}>{dim}</span>
                                                         <span className="shrink-0 font-mono text-xs text-slate-600">
                                                             <span className="text-[11px] text-slate-400">
-                                                                (média:{st.media.toFixed(2).replace('.', ',')} desvio-padrão: ± {st.dp.toFixed(2).replace('.', ',')} • n={st.n_validos})
+                                                                {t('resultsPage.dimStatsDetail', {
+                                                                    media: st.media.toFixed(2).replace('.', ','),
+                                                                    dp: st.dp.toFixed(2).replace('.', ','),
+                                                                    n: st.n_validos
+                                                                })}
                                                             </span>
                                                             <strong className="font-semibold text-slate-900">{st.percentual.toFixed(1).replace('.', ',')}%</strong>{' '}
                                                         </span>
@@ -1028,32 +1029,26 @@ export default function Resultados() {
             {modoVisao === 'aditivo' && (
                 <div className="space-y-6">
                     <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 leading-relaxed">
-                        <p className="font-semibold text-slate-800 mb-1.5">Como interpretar o Modelo Aditivo Global:</p>
+                        <p className="font-semibold text-slate-800 mb-1.5">{t('resultsPage.additiveHowToTitle')}</p>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                            <p>
-                                <strong className="text-slate-800">1. Controle de Confundimento:</strong> avalia todas as variáveis demográficas ao mesmo tempo, descontando a sobreposição entre elas.
-                            </p>
-                            <p>
-                                <strong className="text-slate-800">2. R² Bruto vs. Marginal:</strong> se uma variável perde força no R² marginal (p &ge; 0,05), parte do seu efeito isolado era compartilhado com outro fator.
-                            </p>
-                            <p>
-                                <strong className="text-slate-800">3. R² Conjunto:</strong> mostra o percentual total da variação do clima explicado simultaneamente pelo conjunto de variáveis.
-                            </p>
+                            <p>{t('resultsPage.interpretAdditive1')}</p>
+                            <p>{t('resultsPage.interpretAdditive2')}</p>
+                            <p>{t('resultsPage.interpretAdditive3')}</p>
                         </div>
                     </div>
 
                     {!modeloAditivo ? (
                         <div className="bg-white p-8 rounded-xl border border-gray-200 text-center shadow-sm">
                             <Layers size={40} className="mx-auto text-sky-500 mb-3" />
-                            <h3 className="text-base font-bold text-slate-900">Modelo Multifatorial ainda não processado</h3>
+                            <h3 className="text-base font-bold text-slate-900">{t('resultsPage.additiveNotProcessedTitle')}</h3>
                             <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                                Reprocesse este repositório na tela de Processamento para gerar o Modelo Aditivo Global e as Interações 2×2.
+                                {t('resultsPage.additiveNotProcessedDesc')}
                             </p>
                         </div>
                     ) : !modeloAditivo.viavel ? (
                         <div className="bg-white p-8 rounded-xl border border-gray-200 text-center shadow-sm">
                             <AlertTriangle size={40} className="mx-auto text-sky-500 mb-3" />
-                            <h3 className="text-base font-bold text-slate-900">Modelo Aditivo Indisponível</h3>
+                            <h3 className="text-base font-bold text-slate-900">{t('resultsPage.additiveUnavailableTitle')}</h3>
                             <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
                                 {modeloAditivo.motivo}
                             </p>
@@ -1064,7 +1059,7 @@ export default function Resultados() {
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
                                     <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                        Explicação Conjunta (R² Total)
+                                        {t('resultsPage.jointExplanationLabel')}
                                     </span>
                                     <div className="flex items-baseline gap-2.5 mt-1.5 flex-wrap">
                                         <span className="text-3xl font-extrabold text-sky-800">
@@ -1073,48 +1068,54 @@ export default function Resultados() {
                                         {modeloAditivo.r2_ajustado_pct !== undefined && (
                                             <span
                                                 className="text-xs font-semibold px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 font-mono"
-                                                title="R² ajustado de Peres-Neto et al. (2006)"
+                                                title={t('resultsPage.adjustedR2Title')}
                                             >
-                                                R² adj: {modeloAditivo.r2_ajustado_pct.toFixed(1).replace('.', ',')}%
+                                                {t('resultsPage.adjustedR2Badge', { value: modeloAditivo.r2_ajustado_pct.toFixed(1).replace('.', ',') })}
                                             </span>
                                         )}
                                     </div>
                                     <p className="text-xs text-slate-400 mt-1">
-                                        Resíduo não explicado: {modeloAditivo.r2_residuo_pct.toFixed(1).replace('.', ',')}%
+                                        {t('resultsPage.residualLabel', { value: modeloAditivo.r2_residuo_pct.toFixed(1).replace('.', ',') })}
                                     </p>
                                 </div>
 
                                 <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
                                     <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                        Amostra Conjunta (Listwise)
+                                        {t('resultsPage.jointSampleLabel')}
                                     </span>
                                     <div className="flex items-baseline gap-2 mt-1.5">
                                         <span className="text-3xl font-bold text-slate-900">
                                             {modeloAditivo.n_utilizado}
                                         </span>
                                         <span className="text-xs text-slate-500">
-                                            de {modeloAditivo.n_original} ({modeloAditivo.retencao_pct.toFixed(1).replace('.', ',')}%)
+                                            {t('resultsPage.jointSampleOfTotal', {
+                                                total: modeloAditivo.n_original,
+                                                percent: modeloAditivo.retencao_pct.toFixed(1).replace('.', ',')
+                                            })}
                                         </span>
                                     </div>
                                     <p className="text-xs text-slate-400 mt-1">
-                                        Categorias com n &lt; 5 removidas automaticamente.
+                                        {t('resultsPage.smallCategoriesRemovedNote')}
                                     </p>
                                 </div>
 
                                 <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
                                     <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                        Efeitos Próprios Confirmados
+                                        {t('resultsPage.ownEffectsConfirmedLabel')}
                                     </span>
                                     <div className="flex items-baseline gap-2 mt-1.5">
                                         <span className="text-3xl font-bold text-sky-800">
                                             {modeloAditivo.termos.filter(t => t.significativo_marginal).length}
                                         </span>
                                         <span className="text-xs text-slate-500">
-                                            de {modeloAditivo.termos.length} variáveis no modelo
+                                            {t('resultsPage.ofVarsInModel', { total: modeloAditivo.termos.length })}
                                         </span>
                                     </div>
                                     <p className="text-xs text-slate-400 mt-1">
-                                        df do resíduo: {modeloAditivo.df_residuo} • {(resultados.n_permutacoes || 999).toLocaleString('pt-BR')} permutações.
+                                        {t('resultsPage.residualDfAndPerms', {
+                                            df: modeloAditivo.df_residuo,
+                                            perms: (resultados.n_permutacoes || 999).toLocaleString('pt-BR')
+                                        })}
                                     </p>
                                 </div>
                             </div>
@@ -1123,10 +1124,10 @@ export default function Resultados() {
                             <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
                                 <div className="p-5 border-b border-gray-100">
                                     <h3 className="text-lg font-bold text-slate-900">
-                                        Decomposição Marginal por Variável (Tipo II)
+                                        {t('resultsPage.marginalDecompositionTitle')}
                                     </h3>
                                     <p className="text-xs text-slate-400 mt-0.5">
-                                        Comparativo entre o efeito isolado (unifatorial) e o efeito líquido controlado pelas demais variáveis.
+                                        {t('resultsPage.marginalDecompositionSubtitle')}
                                     </p>
                                 </div>
 
@@ -1134,13 +1135,13 @@ export default function Resultados() {
                                     <table className="w-full text-left border-collapse">
                                         <thead>
                                             <tr className="bg-gray-50 border-b border-gray-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                                                <th className="p-4">Variável Demográfica</th>
-                                                <th className="p-4 text-right">R² Bruto</th>
-                                                <th className="p-4 text-right">p Bruto</th>
-                                                <th className="p-4 text-right">R² Marginal</th>
-                                                <th className="p-4 text-right">Pseudo-F</th>
-                                                <th className="p-4 text-right">p Marginal</th>
-                                                <th className="p-4 text-center">Diagnóstico</th>
+                                                <th className="p-4">{t('resultsPage.colDemographicVar')}</th>
+                                                <th className="p-4 text-right">{t('resultsPage.colRawR2')}</th>
+                                                <th className="p-4 text-right">{t('resultsPage.colRawP')}</th>
+                                                <th className="p-4 text-right">{t('resultsPage.colMarginalR2')}</th>
+                                                <th className="p-4 text-right">{t('resultsPage.colPseudoF')}</th>
+                                                <th className="p-4 text-right">{t('resultsPage.colMarginalP')}</th>
+                                                <th className="p-4 text-center">{t('resultsPage.colDiagnosis')}</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-gray-100 text-sm">
@@ -1175,11 +1176,11 @@ export default function Resultados() {
                                                         <td className="p-4 text-center">
                                                             {sig ? (
                                                                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-200 text-sky-800 border border-sky-200">
-                                                                    <CheckCircle size={12} /> Efeito próprio
+                                                                    <CheckCircle size={12} /> {t('resultsPage.ownEffectBadge')}
                                                                 </span>
                                                             ) : (
                                                                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-slate-500 border border-gray-200">
-                                                                    Sem efeito líquido
+                                                                    {t('resultsPage.noNetEffectBadge')}
                                                                 </span>
                                                             )}
                                                         </td>
@@ -1201,26 +1202,20 @@ export default function Resultados() {
             {modoVisao === 'interacoes' && (
                 <div className="space-y-6">
                     <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 leading-relaxed">
-                        <p className="font-semibold text-slate-800 mb-1.5">Como interpretar as Interações 2×2:</p>
+                        <p className="font-semibold text-slate-800 mb-1.5">{t('resultsPage.interactionsHowToTitle')}</p>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                            <p>
-                                <strong className="text-slate-800">1. Interação Significativa (FDR &lt; 0,05):</strong> comprova, após correção Benjamini-Hochberg para múltiplos pares, que a combinação dos dois fatores gera um microclima próprio além da soma dos efeitos isolados.
-                            </p>
-                            <p>
-                                <strong className="text-slate-800">2. Trava de Subgrupos (n &ge; 5):</strong> combinações raras são descartadas; pares que retêm menos de 65% da amostra são marcados como inviáveis.
-                            </p>
-                            <p>
-                                <strong className="text-slate-800">3. Radar Combinado:</strong> exibe o perfil médio de cada subgrupo válido (ex.: Fator A + Fator B) em comparação à média geral.
-                            </p>
+                            <p>{t('resultsPage.interpretInteractions1')}</p>
+                            <p>{t('resultsPage.interpretInteractions2')}</p>
+                            <p>{t('resultsPage.interpretInteractions3')}</p>
                         </div>
                     </div>
 
                     {interacoes2a2.length === 0 ? (
                         <div className="bg-white p-8 rounded-xl border border-gray-200 text-center shadow-sm">
                             <GitMerge size={40} className="mx-auto text-sky-500 mb-3" />
-                            <h3 className="text-base font-bold text-slate-900">Nenhuma interação 2×2 disponível</h3>
+                            <h3 className="text-base font-bold text-slate-900">{t('resultsPage.noInteractionsTitle')}</h3>
                             <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                                Reprocesse este repositório na tela de Processamento ou verifique se há ao menos 2 variáveis demográficas mapeadas.
+                                {t('resultsPage.noInteractionsDesc')}
                             </p>
                         </div>
                     ) : (
@@ -1230,15 +1225,15 @@ export default function Resultados() {
                             <div className="lg:col-span-4 space-y-4">
                                 <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-3.5">
                                     <div className="flex items-center justify-between gap-2">
-                                        <h2 className="text-base font-bold text-slate-900 tracking-tight">Pares Avaliados</h2>
+                                        <h2 className="text-base font-bold text-slate-900 tracking-tight">{t('resultsPage.evaluatedPairsTitle')}</h2>
                                         <span className="text-xs font-semibold text-sky-800 bg-sky-50 px-2 py-0.5 rounded-full">
-                                            {paresViaveis.length} viáveis
+                                            {t('resultsPage.viablePairsCount', { count: paresViaveis.length })}
                                         </span>
                                     </div>
 
                                     {paresViaveis.length === 0 ? (
                                         <p className="text-xs text-slate-500">
-                                            Nenhum par atingiu a retenção amostral mínima após filtrar subgrupos com n &lt; 5.
+                                            {t('resultsPage.noViablePairsNote')}
                                         </p>
                                     ) : (
                                         <div className="space-y-2.5">
@@ -1286,7 +1281,7 @@ export default function Resultados() {
                                         <div className="pt-4 mt-2 border-t border-gray-100">
                                             <div className="flex items-center justify-between mb-2.5">
                                                 <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                                    Pares Inviáveis
+                                                    {t('resultsPage.inviablePairsTitle')}
                                                 </h3>
                                                 <span className="text-xs font-medium text-slate-400 bg-gray-100 px-2 py-0.5 rounded-full">
                                                     {paresInviaveis.length}
@@ -1309,10 +1304,10 @@ export default function Resultados() {
                                     <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-3">
                                         <div className="border-b border-gray-100 pb-2.5">
                                             <span className="text-base font-bold text-slate-900 block">
-                                                Decomposição Fatorial
+                                                {t('resultsPage.factorialDecompositionTitle')}
                                             </span>
                                             <h3 className="text-xs font-medium text-slate-500 mt-0.5">
-                                                {parAtual.par} • {parAtual.n_subgrupos} subgrupos válidos
+                                                {t('resultsPage.factorialDecompositionSubtitle', { pair: parAtual.par, count: parAtual.n_subgrupos })}
                                             </h3>
                                         </div>
 
@@ -1337,7 +1332,7 @@ export default function Resultados() {
                                                 }`}>
                                                 <div className="flex justify-between items-center mb-1">
                                                     <span className="font-semibold text-sky-800">
-                                                        Interação ({parAtual.var_a} × {parAtual.var_b})
+                                                        {t('resultsPage.interactionTermLabel', { varA: parAtual.var_a, varB: parAtual.var_b })}
                                                     </span>
                                                     <span className="font-mono font-bold text-sky-800">
                                                         {parAtual.interacao.r2_pct.toFixed(1).replace('.', ',')}% R²
@@ -1360,7 +1355,7 @@ export default function Resultados() {
                                             {parAtual.permdisp && (
                                                 <div className="p-3 rounded-lg border bg-slate-50 border-sky-200">
                                                     <div className="flex items-center justify-between text-xs font-medium mb-1">
-                                                        <span className="text-slate-600">Validação PERMDISP (subgrupos)</span>
+                                                        <span className="text-slate-600">{t('resultsPage.permdispSubgroupsLabel')}</span>
                                                         <span className="font-mono text-[11px] text-sky-800">
                                                             p = {formatarPValor(parAtual.permdisp.p_valor)}
                                                         </span>
@@ -1370,14 +1365,14 @@ export default function Resultados() {
                                                             <>
                                                                 <AlertTriangle size={15} className="text-sky-800 shrink-0" />
                                                                 <span className="text-xs font-semibold text-sky-800">
-                                                                    Efeito Misto (Local + Dispersão)
+                                                                    {t('resultsPage.mixedEffectLabel')}
                                                                 </span>
                                                             </>
                                                         ) : (
                                                             <>
                                                                 <CheckCircle size={15} className="text-sky-800 shrink-0" />
                                                                 <span className="text-xs font-semibold text-sky-800">
-                                                                    Dispersão Homogênea entre Subgrupos
+                                                                    {t('resultsPage.homogeneousDispersionLabel')}
                                                                 </span>
                                                             </>
                                                         )}
@@ -1396,19 +1391,19 @@ export default function Resultados() {
                                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                                             <div>
                                                 <h2 className="text-lg font-bold text-slate-900">
-                                                    Perfil dos Subgrupos Combinados
+                                                    {t('resultsPage.combinedSubgroupsProfileTitle')}
                                                 </h2>
                                                 <p className="text-xs text-slate-500 mt-0.5">
                                                     {parAtual.par} — {parAtual.interacao.significativa
-                                                        ? 'Interação estatisticamente significativa (FDR < 0,05).'
-                                                        : 'Interação não significativa após correção FDR (efeitos atuam de forma aditiva).'}
+                                                        ? t('resultsPage.interactionSignificantNote')
+                                                        : t('resultsPage.interactionNotSignificantNote')}
                                                 </p>
                                             </div>
                                             <span className={`text-xs font-semibold px-2.5 py-1 rounded-full self-start shrink-0 ${parAtual.interacao.significativa
                                                 ? 'bg-sky-200 text-sky-800 border border-sky-200'
                                                 : 'bg-gray-100 text-slate-600 border border-gray-200'
                                                 }`}>
-                                                {parAtual.interacao.significativa ? 'Microclima combinado' : 'Sem interação'}
+                                                {parAtual.interacao.significativa ? t('resultsPage.combinedMicroclimateBadge') : t('resultsPage.noInteractionBadge')}
                                             </span>
                                         </div>
 
@@ -1442,7 +1437,7 @@ export default function Resultados() {
                                                     <RechartsTooltip content={<CustomTooltip />} />
                                                     <Legend wrapperStyle={{ paddingTop: '14px', fontSize: '12px' }} />
 
-                                                    <Radar name="Média Geral" dataKey="Média Geral" stroke="#64748b" fill="none" strokeDasharray="4 4" strokeWidth={2} />
+                                                    <Radar name={t('resultsPage.generalMeanLabel')} dataKey="Média Geral" stroke="#64748b" fill="none" strokeDasharray="4 4" strokeWidth={2} />
 
                                                     {subgruposParAtual.map(([nomeSub], idx) => (
                                                         <Radar
@@ -1464,10 +1459,10 @@ export default function Resultados() {
                                         <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
                                             <div className="mb-4">
                                                 <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                                                    <CheckCheck size={18} className="text-sky-800" /> Dimensões que Lideram a Divergência
+                                                    <CheckCheck size={18} className="text-sky-800" /> {t('resultsPage.leadingDimensionsTitle')}
                                                 </h3>
                                                 <p className="text-xs text-slate-400 mt-1">
-                                                    Teste de Kruskal-Wallis entre os subgrupos combinados (efeito conjunto) com correção FDR (destaque para FDR &lt; 0,05).
+                                                    {t('resultsPage.leadingDimensionsSubtitle')}
                                                 </p>
                                             </div>
 
@@ -1526,8 +1521,8 @@ export default function Resultados() {
                             <div className="flex items-center gap-2">
                                 <Blocks className="text-sky-800" size={22} />
                                 <div>
-                                    <h3 className="font-bold text-slate-900 text-lg">Consistência Interna</h3>
-                                    <p className="text-xs text-slate-500">Coeficiente Alfa de Cronbach (α)</p>
+                                    <h3 className="font-bold text-slate-900 text-lg">{t('resultsPage.cronbachDrawerTitle')}</h3>
+                                    <p className="text-xs text-slate-500">{t('resultsPage.cronbachDrawerSubtitle')}</p>
                                 </div>
                             </div>
                             <button
@@ -1540,7 +1535,7 @@ export default function Resultados() {
 
                         <div className="p-5 overflow-y-auto flex-1 space-y-3">
                             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-500 leading-relaxed">
-                                Valores <strong className="text-slate-700">α ≥ 0,70</strong> indicam alta confiabilidade psicométrica. Valores entre <strong className="text-slate-700">0,60 e 0,69</strong> são aceitáveis em pesquisas exploratórias.
+                                {t('resultsPage.cronbachGuideText')}
                             </div>
 
                             {Object.entries(resultados.alfa_cronbach)
@@ -1562,7 +1557,7 @@ export default function Resultados() {
                                             <div>
                                                 <p className="font-semibold text-sm">{dim}</p>
                                                 <p className="text-xs opacity-75">
-                                                    {stats.itens} itens avaliados {stats.n_validos ? `• n = ${stats.n_validos}` : ''}
+                                                    {t('resultsPage.itemsEvaluatedLabel', { count: stats.itens })} {stats.n_validos ? `• n = ${stats.n_validos}` : ''}
                                                 </p>
                                             </div>
                                             <div className="text-right shrink-0">
@@ -1571,7 +1566,7 @@ export default function Resultados() {
                                                 </p>
                                                 {isNum && alfaVal < 0.6 && (
                                                     <span className="text-[11px] font-semibold uppercase inline-flex items-center gap-1 mt-0.5">
-                                                        <AlertTriangle size={11} /> {alfaVal < 0 ? 'Verificar itens invertidos' : 'Revisar escala'}
+                                                        <AlertTriangle size={11} /> {alfaVal < 0 ? t('resultsPage.checkReversedItems') : t('resultsPage.reviewScale')}
                                                     </span>
                                                 )}
                                             </div>

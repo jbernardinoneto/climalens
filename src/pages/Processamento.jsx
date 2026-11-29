@@ -33,7 +33,7 @@ export default function Processamento() {
       || datasetAtivo?.estadoProcessamento;
 
     if (!dadosBrutos) {
-      alert("Nenhum resultado processado para exportar.");
+      alert(t('processingPage.noResultsToExportAlert'));
       return;
     }
 
@@ -151,7 +151,7 @@ export default function Processamento() {
   const iniciarAnalise = () => {
     setFase('processando');
     setProgresso(0);
-    setMensagemProgresso('Iniciando...');
+    setMensagemProgresso(t('processingPage.initialProgressMessage'));
 
     // Cria o Worker chamando o arquivo pyodideWorker.js
     const worker = new Worker(new URL('../workers/pyodideWorker.js', import.meta.url), { type: 'module' });
@@ -190,7 +190,7 @@ export default function Processamento() {
         worker.terminate();
       }
       else if (type === 'ERRO') {
-        alert("Erro no motor Python: " + payload);
+        alert(t('processingPage.pythonErrorAlert', { error: payload }));
         setFase('preparacao');
         worker.terminate();
       }
@@ -222,16 +222,16 @@ export default function Processamento() {
           <Cpu className="text-sky-800" /> {t('menu.process', 'Processamento Estatístico')}
         </h1>
         <p className="text-gray-600">
-          Selecione um repositório com variáveis associadas para iniciar o motor analítico. Os cálculos são realizados localmente no seu dispositivo.
+          {t('processingPage.introDescription')}
         </p>
 
         {!datasets ? (
-          <p className="text-gray-500">Carregando...</p>
+          <p className="text-gray-500">{t('processingPage.loadingList')}</p>
         ) : repositoriosProntos.length === 0 ? (
           <div className="text-center py-10 bg-white border border-gray-200 rounded-xl border-dashed">
             <FileSpreadsheet className="mx-auto h-12 w-12 text-gray-400 mb-3" />
-            <p className="text-gray-500">Nenhum repositório pronto para processamento.</p>
-            <p className="text-sm text-gray-400 mt-1">Conclua a etapa de Categorização primeiro.</p>
+            <p className="text-gray-500">{t('processingPage.emptyTitle')}</p>
+            <p className="text-sm text-gray-400 mt-1">{t('processingPage.emptySubtitle')}</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -250,19 +250,19 @@ export default function Processamento() {
 
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-100 text-sky-800 border border-sky-400">
                         <CheckCircle size={13} className="shrink-0 text-sky-800" />
-                        Processado
+                        {t('processingPage.processedBadge')}
                       </span>
 
                     ) : (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-100 text-sky-800 border border-sky-400">
                         <CheckCircle size={13} className="shrink-0 text-sky-800" />
-                        Pronto para processamento
+                        {t('processingPage.readyBadge')}
                       </span>
                     )}
                   </div>
                 </div>
                 <div className="mt-4 pt-3 border-t border-gray-100 flex items-center text-sky-800 text-sm font-medium">
-                  {dataset.estadoProcessamento ? 'Verificar' : 'Iniciar processamento'} <Play size={16} className="ml-1" />
+                  {dataset.estadoProcessamento ? t('processingPage.verifyAction') : t('processingPage.startAction')} <Play size={16} className="ml-1" />
                 </div>
               </div>
             ))}
@@ -280,7 +280,7 @@ export default function Processamento() {
           <button
             onClick={() => setFase('lista')}
             className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors"
-            title="Voltar"
+            title={t('processingPage.backTitle')}
           >
             <ArrowLeft size={20} />
           </button>
@@ -298,22 +298,22 @@ export default function Processamento() {
             <div className="w-20 h-20 bg-sky-100 text-sky-800 rounded-full flex items-center justify-center mx-auto mb-4">
               <Cpu size={40} />
             </div>
-            <h2 className="text-xl font-bold text-gray-800">Pronto para iniciar</h2>
+            <h2 className="text-xl font-bold text-gray-800">{t('processingPage.readyToStartTitle')}</h2>
             <p className="text-gray-600 max-w-md mx-auto">
-              O modelo executará os cálculos, agrupamentos e testes de verificação. O processamento pode demorar alguns segundos ou vários minutos, dependendo da quantidade de variáveis e respostas.
+              {t('processingPage.readyToStartDescription')}
             </p>
             <button
               onClick={iniciarAnalise}
               className="px-8 py-3 bg-sky-800 text-white font-bold rounded-lg hover:bg-sky-800 transition-colors inline-flex items-center gap-2 text-lg shadow-md hover:shadow-lg"
             >
-              <Play size={24} /> Processar
+              <Play size={24} /> {t('processingPage.processButton')}
             </button>
           </div>
         )}
 
         {fase === 'processando' && (
           <div className="space-y-8 py-8">
-            <h2 className="text-xl font-bold text-gray-800">Processando Dados...</h2>
+            <h2 className="text-xl font-bold text-gray-800">{t('processingPage.processingTitle')}</h2>
 
             <div className="w-full bg-gray-100 rounded-full h-4 overflow-hidden">
               <div
@@ -327,11 +327,11 @@ export default function Processamento() {
             </p>
 
             <p className="text-sm text-gray-400">
-              Isso pode levar alguns segundos ou vários minutos dependendo do poder de processamento do seu computador.
+              {t('processingPage.processingTimeHint')}
             </p>
             <p><span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-100 text-sky-800 border border-sky-400">
               <Coffee size={13} className="shrink-0 text-sky-800" />
-              Hora do café!
+              {t('processingPage.coffeeBreakBadge')}
             </span>
             </p>
           </div>
@@ -342,9 +342,9 @@ export default function Processamento() {
             <div className="w-20 h-20 bg-sky-100 text-sky-1000 rounded-full flex items-center justify-center mx-auto mb-4">
               <CheckCircle2 size={48} />
             </div>
-            <h2 className="text-2xl font-bold text-gray-800">Análise Concluída!</h2>
+            <h2 className="text-2xl font-bold text-gray-800">{t('processingPage.completedTitle')}</h2>
             <p className="text-gray-600 mb-6">
-              O motor estatístico finalizou os cálculos com sucesso.
+              {t('processingPage.completedDescription')}
             </p>
 
             {/* BARRA DE BOTÕES ALINHADA */}
@@ -353,21 +353,21 @@ export default function Processamento() {
                 onClick={exportarResultados}
                 className="flex items-center gap-2 px-5 py-2.5 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition-colors"
               >
-                <Download size={18} /> Exportar
+                <Download size={18} /> {t('processingPage.exportButton')}
               </button>
 
               <button
                 onClick={iniciarAnalise}
                 className="flex items-center gap-2 px-5 py-2.5 bg-sky-100 text-sky-800 border border-sky-400 font-medium rounded-lg hover:bg-sky-100 transition-colors"
               >
-                <RotateCcw size={18} /> Reprocessar
+                <RotateCcw size={18} /> {t('processingPage.reprocessButton')}
               </button>
 
               <button
                 onClick={() => navigate('/resultados')}
                 className="flex items-center gap-2 px-6 py-2.5 bg-sky-800 text-white font-bold rounded-lg hover:bg-sky-800 transition-colors shadow-md ml-2"
               >
-                <BarChart2 size={20} /> Ver Resultados
+                <BarChart2 size={20} /> {t('processingPage.viewResultsButton')}
               </button>
             </div>
           </div>
