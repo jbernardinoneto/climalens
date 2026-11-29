@@ -111,7 +111,7 @@ export default function Dados() {
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-        <Database className="text-indigo-600" /> {t('menu.data', 'Dados')}
+        <Database className="text-sky-800" /> {t('menu.data', 'Dados')}
       </h1>
 
       {/* Sessão de Upload */}
@@ -127,7 +127,7 @@ export default function Dados() {
               value={nomeRepositorio}
               onChange={(e) => setNomeRepositorio(e.target.value)}
               placeholder="Ex: Pesquisa de Clima Organizacional 2026"
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none transition-all"
             />
           </div>
           
@@ -140,14 +140,14 @@ export default function Dados() {
               type="file"
               accept=".csv, .xlsx"
               onChange={(e) => setArquivo(e.target.files[0])}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white file:mr-4 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white file:mr-4 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-sky-100 file:text-sky-1000 hover:file:bg-sky-1000"
             />
           </div>
 
           <button
             onClick={handleSalvarDados}
             disabled={!nomeRepositorio.trim() || !arquivo || carregando}
-            className="px-6 py-2 bg-indigo-600 text-white font-medium rounded-lg hover:bg-opacity-90 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+            className="px-6 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-opacity-90 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
           >
             <FileUp size={20} />
             {carregando ? 'Processando...' : 'Salvar'}
@@ -186,7 +186,7 @@ export default function Dados() {
                     />
                   ) : (
                     <h3 
-                      className="font-bold text-gray-800 text-lg truncate cursor-pointer hover:text-indigo-600 transition-colors"
+                      className="font-bold text-gray-800 text-lg truncate cursor-pointer hover:text-sky-800 transition-colors"
                       title="Clique para renomear"
                       onClick={() => {
                         setEditandoId(dataset.id);

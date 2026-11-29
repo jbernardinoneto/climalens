@@ -72,14 +72,14 @@ export default function Limpeza() {
               <ArrowLeft size={20} /> Voltar
             </button>
             <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-              <Eraser className="text-indigo-600" /> Curadoria: {datasetAtivo.nome}
+              <Eraser className="text-sky-800" /> Curadoria: {datasetAtivo.nome}
             </h1>
           </div>
           
           <button 
             onClick={salvarLimpeza}
             disabled={salvando}
-            className="px-6 py-2 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700 transition-colors flex items-center gap-2"
+            className="px-6 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-sky-800 transition-colors flex items-center gap-2"
           >
             <Save size={20} /> {salvando ? 'Salvando...' : 'Gravar Alterações'}
           </button>
@@ -100,7 +100,7 @@ export default function Limpeza() {
                         type="checkbox" 
                         checked={colunasAtivas[col] !== false}
                         onChange={() => alternarColuna(col)}
-                        className="w-4 h-4 accent-indigo-600 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500 cursor-pointer"
+                        className="w-4 h-4 accent-sky-800 text-sky-800 rounded border-gray-300 focus:ring-sky-800 cursor-pointer"
                       />
                       <span className={colunasAtivas[col] === false ? 'line-through text-gray-400' : ''}>
                         {col}
@@ -117,14 +117,14 @@ export default function Limpeza() {
                 return (
                   <tr 
                     key={index} 
-                    className={`border-b border-gray-100 hover:bg-indigo-50 transition-colors ${!linhaAtiva ? 'bg-gray-50 opacity-60' : 'bg-white'}`}
+                    className={`border-b border-gray-100 hover:bg-sky-100 transition-colors ${!linhaAtiva ? 'bg-gray-50 opacity-60' : 'bg-white'}`}
                   >
                     <td className="px-4 py-2 border-r border-gray-200 text-center bg-gray-50 sticky left-0">
                       <input 
                         type="checkbox" 
                         checked={linhaAtiva}
                         onChange={() => alternarLinha(index)}
-                        className="w-4 h-4 accent-indigo-600 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500 cursor-pointer"
+                        className="w-4 h-4 accent-sky-800 text-sky-800 rounded border-gray-300 focus:ring-sky-800 cursor-pointer"
                       />
                     </td>
                     {colunas.map((col) => (
@@ -149,7 +149,7 @@ export default function Limpeza() {
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-        <Eraser className="text-indigo-600" /> {t('menu.clean', 'Limpeza de Dados')}
+        <Eraser className="text-sky-800" /> {t('menu.clean', 'Limpeza de Dados')}
       </h1>
 
       <p className="text-gray-600">
@@ -170,10 +170,10 @@ export default function Limpeza() {
             <div 
               key={dataset.id} 
               onClick={() => abrirDataset(dataset)}
-              className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-indigo-300 transition-all cursor-pointer group flex flex-col justify-between"
+              className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-sky-400 transition-all cursor-pointer group flex flex-col justify-between"
             >
               <div>
-                <h3 className="font-bold text-gray-800 text-lg truncate group-hover:text-indigo-600 transition-colors">
+                <h3 className="font-bold text-gray-800 text-lg truncate group-hover:text-sky-800 transition-colors">
                   {dataset.nome}
                 </h3>
                 <p className="text-sm text-gray-500 mt-2">
@@ -183,7 +183,7 @@ export default function Limpeza() {
                   <span className="font-semibold text-gray-700">{Object.keys(dataset.dados[0] || {}).length}</span> colunas totais
                 </p>
               </div>
-              <div className="mt-4 pt-3 border-t border-gray-100 flex items-center text-indigo-600 text-sm font-medium">
+              <div className="mt-4 pt-3 border-t border-gray-100 flex items-center text-sky-800 text-sm font-medium">
                 Abrir tabela <ArrowLeft size={16} className="ml-1 rotate-180" />
               </div>
             </div>

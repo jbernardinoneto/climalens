@@ -129,7 +129,7 @@ export default function Categorizacao() {
     return (
       <div className="space-y-8">
         <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-          <Tags className="text-indigo-600" /> Definição de Variáveis
+          <Tags className="text-sky-800" /> Definição de Variáveis
         </h1>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {datasets?.map((dataset) => {
@@ -143,7 +143,7 @@ export default function Categorizacao() {
               <div
                 key={dataset.id}
                 onClick={() => setDatasetAtivo(dataset)}
-                className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-indigo-400 transition-all cursor-pointer flex flex-col justify-between"
+                className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-sky-400 transition-all cursor-pointer flex flex-col justify-between"
               >
                 <div>
                   <h3 className="font-bold text-gray-800 text-lg truncate" title={dataset.nome}>
@@ -154,8 +154,8 @@ export default function Categorizacao() {
 
                 <div className="mt-4 pt-3 border-t border-gray-100">
                   {jaCategorizado ? (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
-                      <CheckCircle size={13} className="shrink-0 text-indigo-600" />
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-100 text-sky-800 border border-sky-400">
+                      <CheckCircle size={13} className="shrink-0 text-sky-800" />
                       Variáveis associadas ({colunasAssociadas})
                     </span>
                   ) : (
@@ -180,14 +180,14 @@ export default function Categorizacao() {
           <button onClick={() => setDatasetAtivo(null)} className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors">
             <ArrowLeft size={20} />
           </button>
-          <h1 className="text-2xl font-bold text-gray-800">Categorizar: {datasetAtivo.nome}</h1>
+          <h1 className="text-2xl font-bold text-gray-800">Associar: {datasetAtivo.nome}</h1>
         </div>
 
         <div className="flex items-center gap-3">
           <button onClick={() => setModalDimensoesAberto(true)} className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition-colors shadow-sm">
             <Tags size={18} /> Dimensões
           </button>
-          <button onClick={salvarMapeamento} className="flex items-center gap-2 px-6 py-2 bg-indigo-600 text-white font-medium rounded-lg hover:bg-opacity-90 transition-colors shadow-sm">
+          <button onClick={salvarMapeamento} className="flex items-center gap-2 px-6 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-opacity-90 transition-colors shadow-sm">
             <Save size={18} /> Salvar Mapeamento
           </button>
         </div>
@@ -219,8 +219,8 @@ export default function Categorizacao() {
                         else handleMapeamento(coluna, val);
                       }}
                       className={`w-full p-2 border rounded-lg outline-none transition-colors ${
-                        isDemo ? 'bg-indigo-50 border-indigo-200 text-indigo-600' :
-                        mapInfo.tipo === 'dim' ? 'bg-indigo-50 border-indigo-200 text-indigo-600' :
+                        isDemo ? 'bg-sky-100 border-sky-400 text-sky-800' :
+                        mapInfo.tipo === 'dim' ? 'bg-sky-100 border-sky-400 text-sky-800' :
                         'bg-gray-50 border-gray-200 text-gray-500'
                       }`}
                     >
@@ -237,7 +237,7 @@ export default function Categorizacao() {
                     {isDemo && (
                       <button
                         onClick={() => abrirModalAgrupamento(coluna)}
-                        className="flex items-center justify-center gap-2 px-3 py-1.5 w-full bg-indigo-100 hover:bg-indigo-200 text-indigo-700 rounded-lg text-sm font-medium transition-colors"
+                        className="flex items-center justify-center gap-2 px-3 py-1.5 w-full bg-sky-100 hover:bg-sky-400 text-sky-800 rounded-lg text-sm font-medium transition-colors"
                       >
                         <Settings2 size={16} />
                         {Object.keys(mapInfo.agrupamentos || {}).length > 0 ? 'Editar Regras' : 'Agrupar'}
@@ -256,8 +256,8 @@ export default function Categorizacao() {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden">
             <div className="p-5 border-b border-gray-200 flex justify-between items-center bg-gray-50">
-              <h3 className="text-lg font-bold text-indigo-600 flex items-center gap-2">
-                <Tags size={20} className="text-indigo-600" /> Gerenciar Dimensões
+              <h3 className="text-lg font-bold text-sky-800 flex items-center gap-2">
+                <Tags size={20} className="text-sky-800" /> Gerenciar Dimensões
               </h3>
               <button onClick={() => setModalDimensoesAberto(false)} className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-200 rounded-lg transition-colors">
                 <X size={20} />
@@ -272,12 +272,12 @@ export default function Categorizacao() {
                   value={novaDimensao}
                   onChange={(e) => setNovaDimensao(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && adicionarDimensao()}
-                  className="flex-1 p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-600 outline-none text-sm"
+                  className="flex-1 p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-800 outline-none text-sm"
                 />
                 <button
                   onClick={adicionarDimensao}
                   disabled={!novaDimensao.trim()}
-                  className="px-4 py-2 bg-indigo-600 text-white font-medium rounded-lg hover:bg-opacity-90 disabled:opacity-50 transition-colors flex items-center gap-1"
+                  className="px-4 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-opacity-90 disabled:opacity-50 transition-colors flex items-center gap-1"
                 >
                   <Plus size={18} /> Adicionar
                 </button>
@@ -290,7 +290,7 @@ export default function Categorizacao() {
                     <span className="font-medium text-gray-700">{dim}</span>
                     <button
                       onClick={() => removerDimensao(dim)}
-                      className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-md transition-colors"
+                      className="p-1.5 text-gray-400 hover:text-sky-800 hover:bg-sky-100 rounded-md transition-colors"
                       title="Apagar dimensão"
                     >
                       <Trash2 size={16} />
@@ -310,14 +310,14 @@ export default function Categorizacao() {
             <div className="p-5 border-b border-gray-200 flex justify-between items-center bg-gray-50">
               <div>
                 <h3 className="text-lg font-bold text-gray-800">Agrupar Respostas</h3>
-                <p className="text-sm text-gray-500">Variável: <span className="font-semibold text-indigo-600">{colunaEmEdicao}</span></p>
+                <p className="text-sm text-gray-500">Variável: <span className="font-semibold text-sky-800">{colunaEmEdicao}</span></p>
               </div>
               <button onClick={() => setModalAberto(false)} className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-200 rounded-lg transition-colors">
                 <X size={20} />
               </button>
             </div>
             <div className="p-5 overflow-y-auto flex-1">
-              <div className="flex items-start gap-3 p-3 bg-indigo-50 text-indigo-800 rounded-lg mb-6 text-sm">
+              <div className="flex items-start gap-3 p-3 bg-sky-100 text-sky-800 rounded-lg mb-6 text-sm">
                 <AlertCircle size={20} className="shrink-0 mt-0.5" />
                 <p>Escreva o novo nome ao lado da resposta original. Respostas com mesmo nome são unificadas.</p>
               </div>
@@ -329,7 +329,7 @@ export default function Categorizacao() {
                       <div className="flex-1 truncate font-medium text-gray-700" title={valorOriginal}>{valorOriginal}</div>
                       <div className="text-gray-400 shrink-0">➜</div>
                       <div className="flex-1">
-                        <input type="text" placeholder="Manter original" value={valorAtual} onChange={(e) => atualizarAgrupamento(valorOriginal, e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm" />
+                        <input type="text" placeholder="Manter original" value={valorAtual} onChange={(e) => atualizarAgrupamento(valorOriginal, e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-1000 outline-none text-sm" />
                       </div>
                     </div>
                   );
@@ -337,7 +337,7 @@ export default function Categorizacao() {
               </div>
             </div>
             <div className="p-4 border-t border-gray-200 bg-gray-50 flex justify-end">
-              <button onClick={() => setModalAberto(false)} className="px-6 py-2 bg-indigo-600 text-white font-medium rounded-lg hover:bg-opacity-90">Concluir</button>
+              <button onClick={() => setModalAberto(false)} className="px-6 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-opacity-90">Concluir</button>
             </div>
           </div>
         </div>

@@ -5,7 +5,9 @@ import { db } from '../db/db';
 import { useNavigate } from 'react-router-dom';
 import {
   Cpu, ArrowLeft, Play, FileSpreadsheet,
-  Loader2, CheckCircle2, CheckCircle, BarChart2, Download, RotateCcw
+  Loader2, CheckCircle2, CheckCircle, BarChart2, Download, RotateCcw,
+  CheckSquare,
+  Coffee
 } from 'lucide-react';
 
 export default function Processamento() {
@@ -26,9 +28,9 @@ export default function Processamento() {
 
   // Função para exportar os dados para CSV (compatível com Excel PT-BR)
   const exportarResultados = () => {
-    let dadosBrutos = datasetAtivo?.estadoProcessamento?.resultadosGerais 
-                   || datasetAtivo?.resultados 
-                   || datasetAtivo?.estadoProcessamento;
+    let dadosBrutos = datasetAtivo?.estadoProcessamento?.resultadosGerais
+      || datasetAtivo?.resultados
+      || datasetAtivo?.estadoProcessamento;
 
     if (!dadosBrutos) {
       alert("Nenhum resultado processado para exportar.");
@@ -63,10 +65,10 @@ export default function Processamento() {
         Object.entries(dadosVar.post_hoc).forEach(([nomeDimensao, stats]) => {
           let mediasFormatadas = "";
           if (stats.medias) {
-             mediasFormatadas = Object.entries(stats.medias)
-               // Já formata a média com vírgula no próprio texto
-               .map(([grupo, nota]) => `${grupo}: ${Number(nota).toFixed(2).replace('.', ',')}`)
-               .join("  |  ");
+            mediasFormatadas = Object.entries(stats.medias)
+              // Já formata a média com vírgula no próprio texto
+              .map(([grupo, nota]) => `${grupo}: ${Number(nota).toFixed(2).replace('.', ',')}`)
+              .join("  |  ");
           }
 
           linhasPostHoc.push({
@@ -89,7 +91,7 @@ export default function Processamento() {
         }
         if (typeof valor === 'number' && !Number.isInteger(valor)) {
           // Garante 4 casas decimais para o p-valor e R², trocando ponto por vírgula
-          return valor.toFixed(4).replace('.', ','); 
+          return valor.toFixed(4).replace('.', ',');
         }
         return valor;
       }).join(';');
@@ -127,14 +129,14 @@ export default function Processamento() {
 
     // 5. Gera e baixa o arquivo
     // NOTA: O \uFEFF é o BOM (Byte Order Mark). Ele obriga o Excel a ler os acentos corretos em PT-BR!
-    const BOM = "\uFEFF"; 
+    const BOM = "\uFEFF";
     const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    
+
     link.href = url;
     link.download = `ClimaLens_Resultados_${datasetAtivo.nome.replace(/\s+/g, '_')}.csv`;
-    
+
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -217,10 +219,10 @@ export default function Processamento() {
     return (
       <div className="space-y-8">
         <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-          <Cpu className="text-indigo-600" /> {t('menu.process', 'Processamento Estatístico')}
+          <Cpu className="text-sky-800" /> {t('menu.process', 'Processamento Estatístico')}
         </h1>
         <p className="text-gray-600">
-          Selecione um repositório categorizado para iniciar o motor analítico. Os cálculos são realizados localmente no seu dispositivo.
+          Selecione um repositório com variáveis associadas para iniciar o motor analítico. Os cálculos são realizados localmente no seu dispositivo.
         </p>
 
         {!datasets ? (
@@ -237,29 +239,30 @@ export default function Processamento() {
               <div
                 key={dataset.id}
                 onClick={() => abrirDataset(dataset)}
-                className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-indigo-300 transition-all cursor-pointer group flex flex-col justify-between"
+                className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-sky-400 transition-all cursor-pointer group flex flex-col justify-between"
               >
                 <div>
-                  <h3 className="font-bold text-gray-800 text-lg truncate group-hover:text-indigo-600">
+                  <h3 className="font-bold text-gray-800 text-lg truncate group-hover:text-sky-800">
                     {dataset.nome}
                   </h3>
                   <div className="mt-2 text-sm">
                     {dataset.estadoProcessamento ? (
-                      
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
-                      <CheckCircle size={13} className="shrink-0 text-indigo-600" />
-                      Processado
-                    </span>
-                      
+
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-100 text-sky-800 border border-sky-400">
+                        <CheckCircle size={13} className="shrink-0 text-sky-800" />
+                        Processado
+                      </span>
+
                     ) : (
-                      <span className="inline-flex items-center px-2 py-1 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
-                        Pronto para Análise
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-100 text-sky-800 border border-sky-400">
+                        <CheckCircle size={13} className="shrink-0 text-sky-800" />
+                        Pronto para processamento
                       </span>
                     )}
                   </div>
                 </div>
-                <div className="mt-4 pt-3 border-t border-gray-100 flex items-center text-indigo-600 text-sm font-medium">
-                  {dataset.estadoProcessamento ? 'Ver status' : 'Iniciar motor estatístico'} <Play size={16} className="ml-1" />
+                <div className="mt-4 pt-3 border-t border-gray-100 flex items-center text-sky-800 text-sm font-medium">
+                  {dataset.estadoProcessamento ? 'Verificar' : 'Iniciar processamento'} <Play size={16} className="ml-1" />
                 </div>
               </div>
             ))}
@@ -283,7 +286,7 @@ export default function Processamento() {
           </button>
         )}
         <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-          {fase === 'processando' ? <Loader2 className="text-indigo-600 animate-spin" /> : <Cpu className="text-indigo-600" />}
+          {fase === 'processando' ? <Loader2 className="text-sky-800 animate-spin" /> : <Cpu className="text-sky-800" />}
           {datasetAtivo.nome}
         </h1>
       </div>
@@ -292,18 +295,18 @@ export default function Processamento() {
 
         {fase === 'preparacao' && (
           <div className="space-y-6">
-            <div className="w-20 h-20 bg-indigo-50 text-indigo-600 rounded-full flex items-center justify-center mx-auto mb-4">
+            <div className="w-20 h-20 bg-sky-100 text-sky-800 rounded-full flex items-center justify-center mx-auto mb-4">
               <Cpu size={40} />
             </div>
             <h2 className="text-xl font-bold text-gray-800">Pronto para iniciar</h2>
             <p className="text-gray-600 max-w-md mx-auto">
-              O modelo executará a Distância de Gower para dados mistos, agrupará os perfis via K-Medoids e validará os microclimas com PERMANOVA e Kruskal-Wallis.
+              O modelo executará os cálculos, agrupamentos e testes de verificação. O processamento pode demorar alguns segundos ou vários minutos, dependendo da quantidade de variáveis e respostas.
             </p>
             <button
               onClick={iniciarAnalise}
-              className="px-8 py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 transition-colors inline-flex items-center gap-2 text-lg shadow-md hover:shadow-lg"
+              className="px-8 py-3 bg-sky-800 text-white font-bold rounded-lg hover:bg-sky-800 transition-colors inline-flex items-center gap-2 text-lg shadow-md hover:shadow-lg"
             >
-              <Play size={24} /> Rodar Análise
+              <Play size={24} /> Processar
             </button>
           </div>
         )}
@@ -314,29 +317,34 @@ export default function Processamento() {
 
             <div className="w-full bg-gray-100 rounded-full h-4 overflow-hidden">
               <div
-                className="bg-indigo-600 h-4 transition-all duration-500 ease-out"
+                className="bg-sky-800 h-4 transition-all duration-500 ease-out"
                 style={{ width: `${progresso}%` }}
               ></div>
             </div>
 
-            <p className="text-indigo-600 font-medium animate-pulse">
+            <p className="text-sky-800 font-medium animate-pulse">
               {mensagemProgresso}
             </p>
 
             <p className="text-sm text-gray-400">
-              Isso pode levar alguns instantes dependendo do poder de processamento do seu computador. Não feche esta aba.
+              Isso pode levar alguns segundos ou vários minutos dependendo do poder de processamento do seu computador.
+            </p>
+            <p><span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-100 text-sky-800 border border-sky-400">
+              <Coffee size={13} className="shrink-0 text-sky-800" />
+              Hora do café!
+            </span>
             </p>
           </div>
         )}
 
         {fase === 'concluido' && (
           <div className="space-y-6 py-4">
-            <div className="w-20 h-20 bg-indigo-50 text-indigo-500 rounded-full flex items-center justify-center mx-auto mb-4">
+            <div className="w-20 h-20 bg-sky-100 text-sky-1000 rounded-full flex items-center justify-center mx-auto mb-4">
               <CheckCircle2 size={48} />
             </div>
             <h2 className="text-2xl font-bold text-gray-800">Análise Concluída!</h2>
             <p className="text-gray-600 mb-6">
-              O motor estatístico finalizou os cálculos com sucesso. Os microclimas organizacionais foram identificados.
+              O motor estatístico finalizou os cálculos com sucesso.
             </p>
 
             {/* BARRA DE BOTÕES ALINHADA */}
@@ -350,14 +358,14 @@ export default function Processamento() {
 
               <button
                 onClick={iniciarAnalise}
-                className="flex items-center gap-2 px-5 py-2.5 bg-indigo-50 text-indigo-700 border border-indigo-200 font-medium rounded-lg hover:bg-indigo-100 transition-colors"
+                className="flex items-center gap-2 px-5 py-2.5 bg-sky-100 text-sky-800 border border-sky-400 font-medium rounded-lg hover:bg-sky-100 transition-colors"
               >
                 <RotateCcw size={18} /> Reprocessar
               </button>
 
               <button
                 onClick={() => navigate('/resultados')}
-                className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 transition-colors shadow-md ml-2"
+                className="flex items-center gap-2 px-6 py-2.5 bg-sky-800 text-white font-bold rounded-lg hover:bg-sky-800 transition-colors shadow-md ml-2"
               >
                 <BarChart2 size={20} /> Ver Resultados
               </button>

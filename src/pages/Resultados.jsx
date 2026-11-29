@@ -17,8 +17,8 @@ import {
     Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Legend
 } from 'recharts';
 
-const CORES_CATEGORIAS = ['#00b4d8', '#9d4edd', '#f72585', '#ff7b00', '#48cae4', '#7209b7', '#03045e'];
-const COR_PRIMARIA = '#0a2540';
+const CORES_CATEGORIAS = ['#08273D', '#D62828', '#F4A261', '#4361EE', '#E76F51', '#52B788', '#9B2226', '#2EC4B6', '#7209B7', '#E9C46A', '#168AAD', '#6C757D'];
+const COR_PRIMARIA = '#08273D';
 const calcularPOMP = (media) => {
     if (!media || media <= 0) return 0;
     return Math.max(0, Math.min(100, ((media - 1) / 5) * 100));
@@ -160,7 +160,7 @@ export default function Resultados() {
         return (
             <div className="space-y-8">
                 <h1 className="text-2xl font-bold flex items-center gap-2 text-slate-900" style={{ color: COR_PRIMARIA }}>
-                    <BarChart2 className="text-indigo-600" /> Resultados Analíticos
+                    <BarChart2 className="text-sky-800" /> Resultados Analíticos
                 </h1>
                 <p className="text-sm text-slate-600">
                     Selecione um repositório processado para investigar microclimas organizacionais ou explorar o panorama geral da instituição.
@@ -187,17 +187,17 @@ export default function Resultados() {
                                         setModoVisao('microclimas');
                                         setFiltrosGerais({});
                                     }}
-                                    className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-indigo-300 transition-all cursor-pointer group flex flex-col justify-between"
+                                    className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-sky-400 transition-all cursor-pointer group flex flex-col justify-between"
                                 >
                                     <div>
-                                        <h3 className="font-bold text-lg truncate group-hover:text-indigo-700 text-slate-900" style={{ color: COR_PRIMARIA }}>
+                                        <h3 className="font-bold text-lg truncate group-hover:text-sky-800 text-slate-900" style={{ color: COR_PRIMARIA }}>
                                             {dataset.nome}
                                         </h3>
                                         <p className="text-sm text-slate-500 mt-2">
                                             <span className="font-semibold text-slate-800">{qtdSig}</span> variáveis com impacto comprovado
                                         </p>
                                     </div>
-                                    <div className="mt-4 pt-3 border-t border-gray-100 flex items-center text-sm font-semibold text-indigo-600">
+                                    <div className="mt-4 pt-3 border-t border-gray-100 flex items-center text-sm font-semibold text-sky-800">
                                         Abrir Painéis <BarChart2 size={16} className="ml-1" />
                                     </div>
                                 </div>
@@ -364,7 +364,7 @@ export default function Resultados() {
                     </button>
                     <div>
                         <div className="flex items-center gap-2.5 flex-wrap">
-                            <h1 className="text-xl font-bold text-indigo-600">{datasetAtivo.nome}</h1>
+                            <h1 className="text-xl font-bold text-sky-800">{datasetAtivo.nome}</h1>
                         </div>
                     </div>
                 </div>
@@ -376,7 +376,7 @@ export default function Resultados() {
                         <button
                             onClick={() => setModoVisao('geral')}
                             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${modoVisao === 'geral'
-                                ? 'bg-white text-indigo-600 shadow-sm'
+                                ? 'bg-white text-sky-800 shadow-sm'
                                 : 'text-slate-600 hover:text-slate-900'
                                 }`}
                         >
@@ -386,7 +386,7 @@ export default function Resultados() {
                         <button
                             onClick={() => setModoVisao('microclimas')}
                             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${modoVisao === 'microclimas'
-                                ? 'bg-white text-indigo-600 shadow-sm'
+                                ? 'bg-white text-sky-800 shadow-sm'
                                 : 'text-slate-600 hover:text-slate-900'
                                 }`}
                         >
@@ -396,7 +396,7 @@ export default function Resultados() {
                         <button
                             onClick={() => setModoVisao('aditivo')}
                             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${modoVisao === 'aditivo'
-                                ? 'bg-white text-indigo-600 shadow-sm'
+                                ? 'bg-white text-sky-800 shadow-sm'
                                 : 'text-slate-600 hover:text-slate-900'
                                 }`}
                         >
@@ -405,7 +405,7 @@ export default function Resultados() {
                         <button
                             onClick={() => setModoVisao('interacoes')}
                             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${modoVisao === 'interacoes'
-                                ? 'bg-white text-indigo-600 shadow-sm'
+                                ? 'bg-white text-sky-800 shadow-sm'
                                 : 'text-slate-600 hover:text-slate-900'
                                 }`}
                         >
@@ -417,10 +417,10 @@ export default function Resultados() {
                     {resultados.alfa_cronbach && (
                         <button
                             onClick={() => setDrawerCronbachAberto(true)}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 border border-gray-200 hover:border-indigo-200 transition-colors"
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:text-sky-800 hover:bg-sky-50 border border-gray-200 hover:border-sky-200 transition-colors"
                             title="Verificar consistência interna das dimensões"
                         >
-                            <Blocks size={15} className="text-indigo-600" />
+                            <Blocks size={15} className="text-sky-800" />
                             Alpha de Cronbach
                         </button>
                     )}
@@ -474,7 +474,7 @@ export default function Resultados() {
                             <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-3.5">
                                 <div className="flex items-center justify-between gap-2">
                                     <h2 className="text-base font-bold text-slate-900 tracking-tight">PERMANOVA</h2>
-                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-100">
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-50 text-sky-800 border border-sky-200">
                                         <Users size={13} /> {resultados.total_populacao} respondentes válidos
                                     </span>
                                 </div>
@@ -482,7 +482,7 @@ export default function Resultados() {
                                     <h2 className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                                         Variáveis com Impacto Comprovado (p &lt; 0,05)
                                     </h2>
-                                    <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
+                                    <span className="text-xs font-semibold text-sky-800 bg-sky-50 px-2 py-0.5 rounded-full">
                                         {variaveisSignificativas.length}
                                     </span>
                                 </div>
@@ -495,15 +495,15 @@ export default function Resultados() {
                                                 key={nome}
                                                 onClick={() => setVariavelSelecionada(nome)}
                                                 className={`p-3.5 rounded-xl border cursor-pointer transition-all ${selecionada
-                                                    ? 'bg-indigo-100 border-indigo-400 shadow-sm ring-1 ring-indigo-300'
-                                                    : 'bg-gray-100 border-gray-400 hover:border-indigo-200 hover:bg-gray-200'
+                                                    ? 'bg-sky-200 border-sky-500 shadow-sm ring-1 ring-sky-400'
+                                                    : 'bg-gray-100 border-gray-400 hover:border-sky-200 hover:bg-gray-200'
                                                     }`}
                                             >
                                                 <div className="flex justify-between items-start gap-2 mb-1.5">
-                                                    <h3 className={`font-semibold text-sm leading-snug ${selecionada ? 'text-indigo-900' : 'text-slate-800'}`}>
+                                                    <h3 className={`font-semibold text-sm leading-snug ${selecionada ? 'text-sky-800' : 'text-slate-800'}`}>
                                                         {nome}
                                                     </h3>
-                                                    <span className="text-xs font-bold px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 shrink-0">
+                                                    <span className="text-xs font-bold px-2 py-0.5 rounded bg-sky-200 text-sky-800 shrink-0">
                                                         {(dados.r2 * 100).toFixed(1).replace('.', ',')}% R²
                                                     </span>
                                                 </div>
@@ -542,7 +542,7 @@ export default function Resultados() {
                                                     <div>
                                                         <span className="text-xs font-medium text-slate-600">{nome}</span>
                                                         {dados.motivo_exclusao ? (
-                                                            <p className="text-[11px] text-indigo-600 mt-0.5">{dados.motivo_exclusao}</p>
+                                                            <p className="text-[11px] text-sky-800 mt-0.5">{dados.motivo_exclusao}</p>
                                                         ) : (
                                                             <p className="text-[11px] text-slate-400 mt-0.5">
                                                                 p = {formatarPValor(dados.p_permanova)}
@@ -578,7 +578,7 @@ export default function Resultados() {
                                     <div className="grid grid-cols-2 gap-2.5">
                                         <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
                                             <p className="text-xs font-medium text-slate-600">Explicação (R²)</p>
-                                            <p className="text-xl font-bold text-indigo-600 mt-0.5">
+                                            <p className="text-xl font-bold text-sky-800 mt-0.5">
                                                 {(dadosAtivos.r2 * 100).toFixed(1).replace('.', ',')}%
                                             </p>
                                             <p className="text-[11px] text-slate-400">da variância</p>
@@ -594,25 +594,25 @@ export default function Resultados() {
                                     </div>
 
                                     {/* PERMDISP ocupando a largura do card */}
-                                    <div className="p-3 rounded-lg border bg-slate-50 border-indigo-200">
+                                    <div className="p-3 rounded-lg border bg-slate-50 border-sky-200">
                                         <div className="flex items-center justify-between text-xs font-medium mb-1">
                                             <span className="text-slate-600">
                                                 Validação PERMDISP
                                             </span>
-                                            <span className="font-mono text-[11px] text-indigo-700">
+                                            <span className="font-mono text-[11px] text-sky-800">
                                                 p = {formatarPValor(dadosAtivos.p_permdisp)}
                                             </span>
                                         </div>
                                         <div className="flex items-center gap-1.5">
                                             {dadosAtivos.dispersao_diferente ? (
                                                 <>
-                                                    <AlertTriangle size={15} className="text-indigo-600 shrink-0" />
-                                                    <span className="text-xs font-semibold text-indigo-600">Efeito Misto (Local + Dispersão)</span>
+                                                    <AlertTriangle size={15} className="text-sky-800 shrink-0" />
+                                                    <span className="text-xs font-semibold text-sky-800">Efeito Misto (Local + Dispersão)</span>
                                                 </>
                                             ) : (
                                                 <>
-                                                    <CheckCircle size={15} className="text-indigo-600 shrink-0" />
-                                                    <span className="text-xs font-semibold text-indigo-600">Deslocamento Estrutural Real</span>
+                                                    <CheckCircle size={15} className="text-sky-800 shrink-0" />
+                                                    <span className="text-xs font-semibold text-sky-800">Deslocamento Estrutural Real</span>
                                                 </>
                                             )}
                                         </div>
@@ -706,7 +706,7 @@ export default function Resultados() {
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                                         <div>
                                             <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                                                <CheckCheck size={18} className="text-indigo-600" /> Validação Post-Hoc por Dimensão (Kruskal-Wallis + FDR)
+                                                <CheckCheck size={18} className="text-sky-800" /> Validação Post-Hoc por Dimensão (Kruskal-Wallis + FDR)
                                             </h3>
                                             <p className="text-xs text-slate-400 mt-1">
                                                 Correção Benjamini-Hochberg para falsos positivos (FDR &lt; 0,05 em destaque).
@@ -724,7 +724,7 @@ export default function Resultados() {
                                                 </button>
                                                 <button
                                                     onClick={() => setFiltroPostHoc('significativas')}
-                                                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${filtroPostHoc === 'significativas' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500'
+                                                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${filtroPostHoc === 'significativas' ? 'bg-white text-sky-800 shadow-sm' : 'text-slate-500'
                                                         }`}
                                                 >
                                                     Significativas ({qtdPostHocSig})
@@ -742,14 +742,14 @@ export default function Resultados() {
                                                 <div
                                                     key={dimensao}
                                                     className={`p-3.5 rounded-lg border transition-colors ${isSig
-                                                        ? 'bg-indigo-50/60 border-indigo-200 text-indigo-950'
+                                                        ? 'bg-sky-50/60 border-sky-200 text-sky-800'
                                                         : 'bg-gray-50/70 border-gray-200 text-slate-600'
                                                         }`}
                                                 >
                                                     {/* Linha principal: Dimensão + η²H + KW + FDR */}
                                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                                         <div className="flex items-center gap-2.5">
-                                                            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isSig ? 'bg-indigo-500' : 'bg-gray-300'}`} />
+                                                            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isSig ? 'bg-sky-500' : 'bg-gray-300'}`} />
                                                             <span className="font-semibold text-sm">{dimensao}</span>
                                                         </div>
 
@@ -757,7 +757,7 @@ export default function Resultados() {
                                                             {(stats.eta2_h ?? stats.epsilon2) !== undefined && (
                                                                 <span
                                                                     className={`px-2 py-0.5 rounded border ${isSig
-                                                                        ? 'bg-white border-indigo-200 text-indigo-700 font-semibold'
+                                                                        ? 'bg-white border-sky-200 text-sky-800 font-semibold'
                                                                         : 'bg-white border-gray-200 text-slate-500'
                                                                         }`}
                                                                     title="Tamanho de efeito Eta-quadrado de Kruskal-Wallis (η²H)"
@@ -773,7 +773,7 @@ export default function Resultados() {
                                                             </span>
                                                             <span
                                                                 className={`px-2 py-0.5 rounded font-semibold border ${isSig
-                                                                    ? 'bg-indigo-100 border-indigo-300 text-indigo-800'
+                                                                    ? 'bg-sky-200 border-sky-400 text-sky-800'
                                                                     : 'bg-gray-100 border-gray-200 text-slate-500'
                                                                     }`}
                                                                 title="P-valor ajustado por False Discovery Rate"
@@ -785,8 +785,8 @@ export default function Resultados() {
 
                                                     {/* Subseção do Pós-Teste de Dunn (exibida apenas se FDR < 0,05 e k >= 3) */}
                                                     {temDunn && (
-                                                        <div className="mt-2.5 pt-2.5 border-t border-indigo-200/70">
-                                                            <p className="text-[11px] font-semibold text-indigo-900/80 mb-1.5">
+                                                        <div className="mt-2.5 pt-2.5 border-t border-sky-200/70">
+                                                            <p className="text-[11px] font-semibold text-sky-800/80 mb-1.5">
                                                                 Teste de Dunn par-a-par (BH ajustado):
                                                             </p>
                                                             <div className="flex flex-wrap gap-1.5">
@@ -794,7 +794,7 @@ export default function Resultados() {
                                                                     <span
                                                                         key={idx}
                                                                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] border ${par.significativo
-                                                                            ? 'bg-indigo-100 border-indigo-300 text-indigo-900 font-semibold'
+                                                                            ? 'bg-sky-200 border-sky-400 text-sky-800 font-semibold'
                                                                             : 'bg-white/80 border-gray-200 text-slate-500'
                                                                             }`}
                                                                         title={`z = ${Number(par.z).toFixed(2).replace('.', ',')} | p bruto = ${formatarPValor(par.p_raw)}`}
@@ -840,13 +840,13 @@ export default function Resultados() {
                         <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-3">
                             <div className="flex items-center justify-between">
                                 <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                    <SlidersHorizontal size={16} className="text-indigo-600" />
+                                    <SlidersHorizontal size={16} className="text-sky-800" />
                                     Filtros
                                 </h3>
                                 {dadosVisaoGeral.temFiltro && (
                                     <button
                                         onClick={() => setFiltrosGerais({})}
-                                        className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                                        className="inline-flex items-center gap-1 text-xs font-semibold text-sky-800 hover:text-sky-800"
                                     >
                                         <RotateCcw size={13} /> Limpar filtros
                                     </button>
@@ -862,7 +862,7 @@ export default function Resultados() {
                                         <select
                                             value={filtrosGerais[coluna] || 'TODOS'}
                                             onChange={(e) => setFiltrosGerais(prev => ({ ...prev, [coluna]: e.target.value }))}
-                                            className="w-full text-xs rounded-lg border border-gray-300 bg-gray-50 px-2.5 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+                                            className="w-full text-xs rounded-lg border border-gray-300 bg-gray-50 px-2.5 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white"
                                         >
                                             <option value="TODOS">Todos os participantes</option>
                                             {opcoes.map(op => (
@@ -883,7 +883,7 @@ export default function Resultados() {
                                     Indicador Geral de Clima Organizacional
                                 </span>
                                 <div className="flex items-baseline gap-3 mt-1.5">
-                                    <span className="text-4xl font-extrabold text-indigo-600">
+                                    <span className="text-4xl font-extrabold text-sky-800">
                                         {dadosVisaoGeral.percentualGlobal.toFixed(1).replace('.', ',')}%
                                     </span>
                                     <span className="text-sm text-slate-600 font-medium">
@@ -896,7 +896,7 @@ export default function Resultados() {
                             </div>
 
                             {dadosVisaoGeral.temFiltro && dadosVisaoGeral.n > 0 && (
-                                <div className="px-4 py-3 rounded-xl border text-right shrink-0 bg-indigo-50 border-indigo-400 text-indigo-600">
+                                <div className="px-4 py-3 rounded-xl border text-right shrink-0 bg-sky-50 border-sky-500 text-sky-800">
                                     <p className="text-xs font-medium">Comparado à organização</p>
                                     <p className="text-xl font-bold mt-0.5">
                                         {dadosVisaoGeral.diferencaPerc > 0 ? '+' : ''}
@@ -967,8 +967,8 @@ export default function Resultados() {
                                             <Radar
                                                 name={dadosVisaoGeral.temFiltro ? 'Recorte Selecionado' : 'Geral'}
                                                 dataKey={dadosVisaoGeral.temFiltro ? 'Recorte Selecionado' : 'Geral'}
-                                                stroke="#4f46e5"
-                                                fill="#4f46e5"
+                                                stroke="#083344"
+                                                fill="#083344"
                                                 fillOpacity={0.22}
                                                 strokeWidth={2.5}
                                             />
@@ -987,10 +987,10 @@ export default function Resultados() {
                                         .sort((a, b) => b[1].media - a[1].media)
                                         .map(([dim, st]) => {
                                             const corBarra = st.percentual >= 80
-                                                ? '#4f46e5' // indigo-600
+                                                ? '#083344'
                                                 : st.percentual >= 65
-                                                    ? '#818cf8' // indigo-400
-                                                    : '#c7d2fe'; // indigo-200
+                                                    ? '#0ea5e9'
+                                                    : '#bae6fd';
 
                                             return (
                                                 <div key={dim} className="space-y-1">
@@ -1044,7 +1044,7 @@ export default function Resultados() {
 
                     {!modeloAditivo ? (
                         <div className="bg-white p-8 rounded-xl border border-gray-200 text-center shadow-sm">
-                            <Layers size={40} className="mx-auto text-indigo-400 mb-3" />
+                            <Layers size={40} className="mx-auto text-sky-500 mb-3" />
                             <h3 className="text-base font-bold text-slate-900">Modelo Multifatorial ainda não processado</h3>
                             <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
                                 Reprocesse este repositório na tela de Processamento para gerar o Modelo Aditivo Global e as Interações 2×2.
@@ -1052,7 +1052,7 @@ export default function Resultados() {
                         </div>
                     ) : !modeloAditivo.viavel ? (
                         <div className="bg-white p-8 rounded-xl border border-gray-200 text-center shadow-sm">
-                            <AlertTriangle size={40} className="mx-auto text-indigo-500 mb-3" />
+                            <AlertTriangle size={40} className="mx-auto text-sky-500 mb-3" />
                             <h3 className="text-base font-bold text-slate-900">Modelo Aditivo Indisponível</h3>
                             <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
                                 {modeloAditivo.motivo}
@@ -1067,12 +1067,12 @@ export default function Resultados() {
                                         Explicação Conjunta (R² Total)
                                     </span>
                                     <div className="flex items-baseline gap-2.5 mt-1.5 flex-wrap">
-                                        <span className="text-3xl font-extrabold text-indigo-600">
+                                        <span className="text-3xl font-extrabold text-sky-800">
                                             {modeloAditivo.r2_conjunto_pct.toFixed(1).replace('.', ',')}%
                                         </span>
                                         {modeloAditivo.r2_ajustado_pct !== undefined && (
                                             <span
-                                                className="text-xs font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono"
+                                                className="text-xs font-semibold px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 font-mono"
                                                 title="R² ajustado de Peres-Neto et al. (2006)"
                                             >
                                                 R² adj: {modeloAditivo.r2_ajustado_pct.toFixed(1).replace('.', ',')}%
@@ -1106,7 +1106,7 @@ export default function Resultados() {
                                         Efeitos Próprios Confirmados
                                     </span>
                                     <div className="flex items-baseline gap-2 mt-1.5">
-                                        <span className="text-3xl font-bold text-indigo-600">
+                                        <span className="text-3xl font-bold text-sky-800">
                                             {modeloAditivo.termos.filter(t => t.significativo_marginal).length}
                                         </span>
                                         <span className="text-xs text-slate-500">
@@ -1149,7 +1149,7 @@ export default function Resultados() {
                                                 return (
                                                     <tr
                                                         key={termo.variavel}
-                                                        className={sig ? 'bg-indigo-50/40 hover:bg-indigo-50/70 transition-colors' : 'hover:bg-slate-50 transition-colors'}
+                                                        className={sig ? 'bg-sky-50/40 hover:bg-sky-50/70 transition-colors' : 'hover:bg-slate-50 transition-colors'}
                                                     >
                                                         <td className="p-4 font-semibold text-slate-800">
                                                             {termo.variavel}
@@ -1163,7 +1163,7 @@ export default function Resultados() {
                                                         <td className="p-4 text-right font-mono text-xs text-slate-500">
                                                             {formatarPValor(termo.p_bruto)}
                                                         </td>
-                                                        <td className="p-4 text-right font-mono text-sm font-bold text-indigo-700">
+                                                        <td className="p-4 text-right font-mono text-sm font-bold text-sky-800">
                                                             {termo.r2_marginal.toFixed(1).replace('.', ',')}%
                                                         </td>
                                                         <td className="p-4 text-right font-mono text-xs text-slate-600">
@@ -1174,7 +1174,7 @@ export default function Resultados() {
                                                         </td>
                                                         <td className="p-4 text-center">
                                                             {sig ? (
-                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-200 text-sky-800 border border-sky-200">
                                                                     <CheckCircle size={12} /> Efeito próprio
                                                                 </span>
                                                             ) : (
@@ -1217,7 +1217,7 @@ export default function Resultados() {
 
                     {interacoes2a2.length === 0 ? (
                         <div className="bg-white p-8 rounded-xl border border-gray-200 text-center shadow-sm">
-                            <GitMerge size={40} className="mx-auto text-indigo-400 mb-3" />
+                            <GitMerge size={40} className="mx-auto text-sky-500 mb-3" />
                             <h3 className="text-base font-bold text-slate-900">Nenhuma interação 2×2 disponível</h3>
                             <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
                                 Reprocesse este repositório na tela de Processamento ou verifique se há ao menos 2 variáveis demográficas mapeadas.
@@ -1231,7 +1231,7 @@ export default function Resultados() {
                                 <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-3.5">
                                     <div className="flex items-center justify-between gap-2">
                                         <h2 className="text-base font-bold text-slate-900 tracking-tight">Pares Avaliados</h2>
-                                        <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
+                                        <span className="text-xs font-semibold text-sky-800 bg-sky-50 px-2 py-0.5 rounded-full">
                                             {paresViaveis.length} viáveis
                                         </span>
                                     </div>
@@ -1250,17 +1250,17 @@ export default function Resultados() {
                                                         key={item.par}
                                                         onClick={() => setParSelecionado(item.par)}
                                                         className={`p-3.5 rounded-xl border cursor-pointer transition-all ${selecionado
-                                                            ? 'bg-indigo-100 border-indigo-400 shadow-sm ring-1 ring-indigo-300'
-                                                            : 'bg-gray-50 border-gray-200 hover:border-indigo-200 hover:bg-gray-100'
+                                                            ? 'bg-sky-200 border-sky-500 shadow-sm ring-1 ring-sky-400'
+                                                            : 'bg-gray-50 border-gray-200 hover:border-sky-200 hover:bg-gray-100'
                                                             }`}
                                                     >
                                                         <div className="flex justify-between items-start gap-2 mb-1.5">
-                                                            <h3 className={`font-semibold text-sm leading-snug ${selecionado ? 'text-indigo-900' : 'text-slate-800'}`}>
+                                                            <h3 className={`font-semibold text-sm leading-snug ${selecionado ? 'text-sky-800' : 'text-slate-800'}`}>
                                                                 {item.par}
                                                             </h3>
                                                             <span className={`text-xs font-bold px-2 py-0.5 rounded shrink-0 ${sig
-                                                                ? 'bg-indigo-600 text-white'
-                                                                : 'bg-indigo-100 text-indigo-800'
+                                                                ? 'bg-sky-800 text-white'
+                                                                : 'bg-sky-200 text-sky-800'
                                                                 }`}>
                                                                 {item.interacao.r2_pct.toFixed(1).replace('.', ',')}% R²
                                                             </span>
@@ -1269,7 +1269,7 @@ export default function Resultados() {
                                                             <span>
                                                                 p = {formatarPValor(item.interacao.p_valor)}
                                                                 {item.interacao.p_fdr !== undefined && (
-                                                                    <strong className={`ml-1.5 ${sig ? 'text-indigo-700' : 'text-slate-600'}`}>
+                                                                    <strong className={`ml-1.5 ${sig ? 'text-sky-800' : 'text-slate-600'}`}>
                                                                         • FDR = {formatarPValor(item.interacao.p_fdr)}
                                                                     </strong>
                                                                 )}
@@ -1332,14 +1332,14 @@ export default function Resultados() {
                                             </div>
 
                                             <div className={`p-3 rounded-lg border ${parAtual.interacao.significativa
-                                                ? 'bg-indigo-50 border-indigo-300'
+                                                ? 'bg-sky-50 border-sky-400'
                                                 : 'bg-slate-50 border-slate-200'
                                                 }`}>
                                                 <div className="flex justify-between items-center mb-1">
-                                                    <span className="font-semibold text-indigo-900">
+                                                    <span className="font-semibold text-sky-800">
                                                         Interação ({parAtual.var_a} × {parAtual.var_b})
                                                     </span>
-                                                    <span className="font-mono font-bold text-indigo-700">
+                                                    <span className="font-mono font-bold text-sky-800">
                                                         {parAtual.interacao.r2_pct.toFixed(1).replace('.', ',')}% R²
                                                     </span>
                                                 </div>
@@ -1348,7 +1348,7 @@ export default function Resultados() {
                                                     <span className="font-mono">
                                                         p = {formatarPValor(parAtual.interacao.p_valor)}
                                                         {parAtual.interacao.p_fdr !== undefined && (
-                                                            <strong className="ml-1.5 text-indigo-800">
+                                                            <strong className="ml-1.5 text-sky-800">
                                                                 • FDR = {formatarPValor(parAtual.interacao.p_fdr)}
                                                             </strong>
                                                         )}
@@ -1358,25 +1358,25 @@ export default function Resultados() {
 
                                             {/* VALIDAÇÃO PERMDISP DOS SUBGRUPOS COMBINADOS */}
                                             {parAtual.permdisp && (
-                                                <div className="p-3 rounded-lg border bg-slate-50 border-indigo-200">
+                                                <div className="p-3 rounded-lg border bg-slate-50 border-sky-200">
                                                     <div className="flex items-center justify-between text-xs font-medium mb-1">
                                                         <span className="text-slate-600">Validação PERMDISP (subgrupos)</span>
-                                                        <span className="font-mono text-[11px] text-indigo-700">
+                                                        <span className="font-mono text-[11px] text-sky-800">
                                                             p = {formatarPValor(parAtual.permdisp.p_valor)}
                                                         </span>
                                                     </div>
                                                     <div className="flex items-center gap-1.5">
                                                         {parAtual.permdisp.dispersao_diferente ? (
                                                             <>
-                                                                <AlertTriangle size={15} className="text-indigo-600 shrink-0" />
-                                                                <span className="text-xs font-semibold text-indigo-600">
+                                                                <AlertTriangle size={15} className="text-sky-800 shrink-0" />
+                                                                <span className="text-xs font-semibold text-sky-800">
                                                                     Efeito Misto (Local + Dispersão)
                                                                 </span>
                                                             </>
                                                         ) : (
                                                             <>
-                                                                <CheckCircle size={15} className="text-indigo-600 shrink-0" />
-                                                                <span className="text-xs font-semibold text-indigo-600">
+                                                                <CheckCircle size={15} className="text-sky-800 shrink-0" />
+                                                                <span className="text-xs font-semibold text-sky-800">
                                                                     Dispersão Homogênea entre Subgrupos
                                                                 </span>
                                                             </>
@@ -1405,7 +1405,7 @@ export default function Resultados() {
                                                 </p>
                                             </div>
                                             <span className={`text-xs font-semibold px-2.5 py-1 rounded-full self-start shrink-0 ${parAtual.interacao.significativa
-                                                ? 'bg-indigo-100 text-indigo-800 border border-indigo-200'
+                                                ? 'bg-sky-200 text-sky-800 border border-sky-200'
                                                 : 'bg-gray-100 text-slate-600 border border-gray-200'
                                                 }`}>
                                                 {parAtual.interacao.significativa ? 'Microclima combinado' : 'Sem interação'}
@@ -1464,7 +1464,7 @@ export default function Resultados() {
                                         <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
                                             <div className="mb-4">
                                                 <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                                                    <CheckCheck size={18} className="text-indigo-600" /> Dimensões que Lideram a Divergência
+                                                    <CheckCheck size={18} className="text-sky-800" /> Dimensões que Lideram a Divergência
                                                 </h3>
                                                 <p className="text-xs text-slate-400 mt-1">
                                                     Teste de Kruskal-Wallis entre os subgrupos combinados (efeito conjunto) com correção FDR (destaque para FDR &lt; 0,05).
@@ -1478,12 +1478,12 @@ export default function Resultados() {
                                                         <div
                                                             key={dim}
                                                             className={`p-3 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${stats.significativo
-                                                                ? 'bg-indigo-50/60 border-indigo-200 text-indigo-950'
+                                                                ? 'bg-sky-50/60 border-sky-200 text-sky-800'
                                                                 : 'bg-gray-50/70 border-gray-200 text-slate-600'
                                                                 }`}
                                                         >
                                                             <div className="flex items-center gap-2.5">
-                                                                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${stats.significativo ? 'bg-indigo-500' : 'bg-gray-300'}`} />
+                                                                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${stats.significativo ? 'bg-sky-500' : 'bg-gray-300'}`} />
                                                                 <span className="font-semibold text-sm">{dim}</span>
                                                             </div>
                                                             <div className="flex items-center gap-2 text-xs font-mono shrink-0">
@@ -1491,7 +1491,7 @@ export default function Resultados() {
                                                                     KW: p = {formatarPValor(stats.p_raw)}
                                                                 </span>
                                                                 <span className={`px-2 py-0.5 rounded font-semibold border ${stats.significativo
-                                                                    ? 'bg-indigo-100 border-indigo-300 text-indigo-800'
+                                                                    ? 'bg-sky-200 border-sky-400 text-sky-800'
                                                                     : 'bg-gray-100 border-gray-200 text-slate-500'
                                                                     }`}>
                                                                     FDR: p = {formatarPValor(stats.p_fdr)}
@@ -1524,7 +1524,7 @@ export default function Resultados() {
                     <div className="relative z-10 w-full max-w-md bg-white h-full shadow-2xl border-l border-gray-200 flex flex-col">
                         <div className="p-5 border-b border-gray-100 flex items-center justify-between">
                             <div className="flex items-center gap-2">
-                                <Blocks className="text-indigo-600" size={22} />
+                                <Blocks className="text-sky-800" size={22} />
                                 <div>
                                     <h3 className="font-bold text-slate-900 text-lg">Consistência Interna</h3>
                                     <p className="text-xs text-slate-500">Coeficiente Alfa de Cronbach (α)</p>
@@ -1552,10 +1552,10 @@ export default function Resultados() {
                                     const statusColor = !isNum
                                         ? 'text-slate-500 bg-gray-50 border-gray-200'
                                         : alfaVal >= 0.7
-                                            ? 'text-indigo-600 bg-indigo-50/70 border-indigo-200'
+                                            ? 'text-sky-800 bg-sky-50/70 border-sky-200'
                                             : alfaVal >= 0.6
-                                                ? 'text-indigo-300 bg-indigo-50/70 border-indigo-200'
-                                                : 'text-red-400 bg-indigo-50/70 border-indigo-200';
+                                                ? 'text-sky-400 bg-sky-50/70 border-sky-200'
+                                                : 'text-red-400 bg-sky-50/70 border-sky-200';
 
                                     return (
                                         <div key={dim} className={`p-3.5 rounded-xl border ${statusColor} flex justify-between items-center gap-3`}>

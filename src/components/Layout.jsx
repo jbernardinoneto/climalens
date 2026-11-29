@@ -54,7 +54,7 @@ export default function Layout() {
               to={item.path}
               className={({ isActive }) =>
                 `group relative flex items-center px-3 py-2.5 rounded-lg transition-all duration-200 ${isActive
-                  ? 'bg-indigo-50/80 text-indigo-600 font-medium'
+                  ? 'bg-sky-100 text-sky-800 font-medium'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 } ${!isExpanded && 'justify-center'}`
               }
@@ -107,7 +107,7 @@ export default function Layout() {
             to="/configuracoes"
             className={({ isActive }) =>
               `group relative flex items-center px-3 py-2.5 rounded-lg transition-all duration-200 ${isActive
-                ? 'bg-indigo-50/80 text-indigo-600 font-medium'
+                ? 'bg-sky-100 text-sky-800 font-medium'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               } ${!isExpanded && 'justify-center'}`
             }
