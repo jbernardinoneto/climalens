@@ -9,10 +9,7 @@ import {
     ShieldCheck, SlidersHorizontal, X,
     RotateCcw, Cloud, UserGroup, Blocks, CheckCheck,
     Layers, GitMerge,
-    Earth,
     Network,
-    AdIcon,
-    Plus,
     PlusCircle
 } from 'lucide-react';
 import {
@@ -48,8 +45,10 @@ export default function Resultados() {
     // Novos estados de navegabilidade
     const [modoVisao, setModoVisao] = useState('microclimas');
     const [drawerCronbachAberto, setDrawerCronbachAberto] = useState(false);
-    const [semImpactoAberto, setSemImpactoAberto] = useState(false);
+    const [filtroPermanova, setFiltroPermanova] = useState('significativas');
     const [filtroPostHoc, setFiltroPostHoc] = useState('significativas');
+    const [filtroParesInteracao, setFiltroParesInteracao] = useState('significativas');
+    const [filtroPostHocInteracao, setFiltroPostHocInteracao] = useState('significativas');
     const [filtrosGerais, setFiltrosGerais] = useState({});
 
     // Reseta estados ao clicar no menu lateral principal da aplicação
@@ -59,8 +58,24 @@ export default function Resultados() {
         setParSelecionado(null);
         setModoVisao('microclimas');
         setDrawerCronbachAberto(false);
+        setFiltroPermanova('significativas');
+        setFiltroPostHoc('significativas');
+        setFiltroParesInteracao('significativas');
+        setFiltroPostHocInteracao('significativas');
         setFiltrosGerais({});
     }, [location.key]);
+
+    // Fecha a gaveta do Alfa de Cronbach ao pressionar Escape
+    useEffect(() => {
+        if (!drawerCronbachAberto) return;
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape') {
+                setDrawerCronbachAberto(false);
+            }
+        };
+        document.addEventListener('keydown', handleKeyDown);
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, [drawerCronbachAberto]);
 
     const repositoriosProcessados = datasets?.filter(d => d.estadoProcessamento?.resultadosGerais) || [];
 
@@ -87,7 +102,6 @@ export default function Resultados() {
         const totalBaseGeral = resultados.total_populacao_geral ?? resultados.total_populacao;
         const mediasRefGeral = resultados.media_geral_clima || mediaGeral;
 
-        // Se não há filtro ativo e já temos o panorama_geral pré-calculado pelo Python, usamos os valores exatos do motor
         if (!temFiltro && panoramaGeral?.estatisticas_dimensoes) {
             return {
                 n: totalBaseGeral,
@@ -111,7 +125,6 @@ export default function Resultados() {
             let mediaGlobalFiltrada = 0;
 
             if (metodoMediaGeral === 'itens_dimensao') {
-                // 1b) Recálculo ponderado pelo volume de perguntas respondidas na dimensão
                 let somaTotalGlobal = 0;
                 let pesoTotalGlobal = 0;
 
@@ -160,9 +173,7 @@ export default function Resultados() {
                 mediaGlobalFiltrada = pesoTotalGlobal > 0
                     ? Number((somaTotalGlobal / pesoTotalGlobal).toFixed(2))
                     : 0;
-
             } else {
-                // 1a) Recálculo padrão por respondente (peso igual por pessoa)
                 const mediasIndividuaisValidas = [];
 
                 dimensoes.forEach(dim => {
@@ -257,51 +268,61 @@ export default function Resultados() {
         return (
             <div className="space-y-8">
                 <h1 className="text-2xl font-bold flex items-center gap-2 text-slate-900" style={{ color: COR_PRIMARIA }}>
-                    <BarChart2 className="text-sky-800" /> {t('resultsPage.pageTitle')}
+                    <BarChart2 className="text-sky-800" aria-hidden="true" />
+                    <span>{t('resultsPage.pageTitle')}</span>
                 </h1>
                 <p className="text-sm text-slate-600">
                     {t('resultsPage.selectRepoDescription')}
                 </p>
-                {!datasets ? (
-                    <p className="text-sm text-slate-400">{t('resultsPage.loading')}</p>
-                ) : repositoriosProcessados.length === 0 ? (
-                    <div className="text-center py-10 bg-white border border-gray-200 rounded-xl border-dashed">
-                        <FileSpreadsheet className="mx-auto h-12 w-12 text-slate-400 mb-3" />
-                        <p className="text-sm text-slate-500">{t('resultsPage.emptyRepos')}</p>
-                    </div>
-                ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {repositoriosProcessados.map((dataset) => {
-                            const res = dataset.estadoProcessamento.resultadosGerais.demografia || {};
-                            const qtdSig = Object.values(res).filter(v => v.significativo).length;
-                            return (
-                                <div
-                                    key={dataset.id}
-                                    onClick={() => {
-                                        setDatasetAtivo(dataset);
-                                        setVariavelSelecionada(null);
-                                        setParSelecionado(null);
-                                        setModoVisao('microclimas');
-                                        setFiltrosGerais({});
-                                    }}
-                                    className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-sky-400 transition-all cursor-pointer group flex flex-col justify-between"
-                                >
-                                    <div>
-                                        <h3 className="font-bold text-lg truncate group-hover:text-sky-800 text-slate-900" style={{ color: COR_PRIMARIA }}>
-                                            {dataset.nome}
-                                        </h3>
-                                        <p className="text-sm text-slate-500 mt-2">
-                                            <span className="font-semibold text-slate-800">{qtdSig}</span> {t('resultsPage.provenImpactCount', { count: qtdSig }).replace(`${qtdSig} `, '')}
-                                        </p>
+                <div aria-live="polite">
+                    {!datasets ? (
+                        <p className="text-sm text-slate-500">{t('resultsPage.loading')}</p>
+                    ) : repositoriosProcessados.length === 0 ? (
+                        <div className="text-center py-10 bg-white border border-gray-200 rounded-xl border-dashed">
+                            <FileSpreadsheet className="mx-auto h-12 w-12 text-slate-400 mb-3" aria-hidden="true" />
+                            <p className="text-sm text-slate-500">{t('resultsPage.emptyRepos')}</p>
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            {repositoriosProcessados.map((dataset) => {
+                                const res = dataset.estadoProcessamento.resultadosGerais.demografia || {};
+                                const qtdSig = Object.values(res).filter(v => v.significativo).length;
+                                return (
+                                    <div
+                                        key={dataset.id}
+                                        className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-sky-400 transition-all group flex flex-col justify-between"
+                                    >
+                                        <div>
+                                            <h2 className="font-bold text-lg truncate group-hover:text-sky-800 text-slate-900" style={{ color: COR_PRIMARIA }}>
+                                                {dataset.nome}
+                                            </h2>
+                                            <p className="text-sm text-slate-500 mt-2">
+                                                {t('resultsPage.provenImpactCount', { count: qtdSig })}
+                                            </p>
+                                        </div>
+                                        <div className="mt-4 pt-3 border-t border-gray-100">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setDatasetAtivo(dataset);
+                                                    setVariavelSelecionada(null);
+                                                    setParSelecionado(null);
+                                                    setModoVisao('microclimas');
+                                                    setFiltrosGerais({});
+                                                }}
+                                                aria-label={`${t('resultsPage.openPanels')}: ${dataset.nome}`}
+                                                className="inline-flex items-center text-sm font-semibold text-sky-800 hover:text-sky-950 focus:outline-none focus:ring-2 focus:ring-sky-400 rounded"
+                                            >
+                                                <span>{t('resultsPage.openPanels')}</span>
+                                                <BarChart2 size={16} className="ml-1" aria-hidden="true" />
+                                            </button>
+                                        </div>
                                     </div>
-                                    <div className="mt-4 pt-3 border-t border-gray-100 flex items-center text-sm font-semibold text-sky-800">
-                                        {t('resultsPage.openPanels')} <BarChart2 size={16} className="ml-1" />
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
             </div>
         );
     }
@@ -321,11 +342,17 @@ export default function Resultados() {
 
     const dadosAtivos = variavelAtual ? demografia[variavelAtual] : null;
 
-    // Separação de pares viáveis e inviáveis (Etapa 3)
+    // Separação de pares viáveis, significativos (FDR < 0,05) e inviáveis (Etapa 3)
     const paresViaveis = interacoes2a2.filter(p => p.viavel);
     const paresInviaveis = interacoes2a2.filter(p => !p.viavel);
-    const parAtual = (parSelecionado && paresViaveis.find(p => p.par === parSelecionado))
-        || paresViaveis[0]
+    const paresSignificativos = paresViaveis.filter(p => p.interacao?.significativa);
+
+    const paresExibidos = filtroParesInteracao === 'todas'
+        ? paresViaveis
+        : paresSignificativos;
+
+    const parAtual = (parSelecionado && paresExibidos.find(p => p.par === parSelecionado))
+        || paresExibidos[0]
         || null;
 
     const ticksEscalaGeometrica = [1, 8, 27, 64, 125, 216];
@@ -376,7 +403,7 @@ export default function Resultados() {
 
     const formatarPValor = (val) => {
         if (val === undefined || val === null) return '-';
-        if (val < 0.001) return '< 0,001';
+        if (val < 0.001) return t('resultsPage.pValueLessThan');
         return val.toFixed(3).replace('.', ',');
     };
 
@@ -395,7 +422,7 @@ export default function Resultados() {
                             return (
                                 <div key={index} className="flex items-center justify-between gap-4 text-xs">
                                     <div className="flex items-center gap-1.5">
-                                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: entry.color }}></span>
+                                        <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: entry.color }} />
                                         <span className="text-slate-600 font-medium">{entry.name}:</span>
                                     </div>
                                     <span className="font-bold" style={{ color: entry.color }}>
@@ -421,6 +448,19 @@ export default function Resultados() {
     const qtdPostHocSig = dadosAtivos
         ? Object.values(dadosAtivos.post_hoc || {}).filter(s => s.significativo).length
         : 0;
+
+    // Lista filtrada de Post-Hoc para o Palco 4 (Interações 2x2)
+    const totalPostHocInteracao = parAtual?.post_hoc ? Object.keys(parAtual.post_hoc).length : 0;
+
+    const qtdPostHocInteracaoSig = parAtual?.post_hoc
+        ? Object.values(parAtual.post_hoc).filter(s => s.significativo).length
+        : 0;
+
+    const listaPostHocInteracaoOrdenada = parAtual?.post_hoc
+        ? Object.entries(parAtual.post_hoc)
+            .sort((a, b) => a[1].p_fdr - b[1].p_fdr)
+            .filter(([_, stats]) => filtroPostHocInteracao === 'todas' ? true : stats.significativo)
+        : [];
 
     // Opções de filtros para o Palco 2 (apenas variáveis com >= 1 categorias reais)
     const opcoesFiltrosDisponiveis = Object.entries(panoramaGeral?.opcoes_filtros || {})
@@ -453,11 +493,13 @@ export default function Resultados() {
             <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                     <button
+                        type="button"
                         onClick={() => setDatasetAtivo(null)}
-                        className="p-2 bg-gray-100 hover:bg-gray-200 text-slate-700 rounded-lg transition-colors"
+                        className="p-2 bg-gray-100 hover:bg-gray-200 text-slate-700 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
                         title={t('resultsPage.backToReposTitle')}
+                        aria-label={t('resultsPage.backToReposTitle')}
                     >
-                        <ArrowLeft size={18} />
+                        <ArrowLeft size={18} aria-hidden="true" />
                     </button>
                     <div>
                         <div className="flex items-center gap-2.5 flex-wrap">
@@ -469,54 +511,73 @@ export default function Resultados() {
                 {/* Controles de Visão e Auditoria Discreta */}
                 <div className="flex flex-wrap items-center gap-2">
                     {/* Alternador de Palco */}
-                    <div className="inline-flex flex-wrap p-1 bg-gray-100 rounded-lg border border-gray-200 gap-0.5">
+                    <div
+                        role="group"
+                        aria-label={t('resultsPage.pageTitle')}
+                        className="inline-flex flex-wrap p-1 bg-gray-100 rounded-lg border border-gray-200 gap-0.5"
+                    >
                         <button
+                            type="button"
+                            aria-pressed={modoVisao === 'geral'}
                             onClick={() => setModoVisao('geral')}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${modoVisao === 'geral'
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-sky-400 ${modoVisao === 'geral'
                                 ? 'bg-white text-sky-800 shadow-sm'
                                 : 'text-slate-600 hover:text-slate-900'
                                 }`}
                         >
-                            <Cloud size={14} /> {t('resultsPage.viewOrganizationalClimate')}
+                            <Cloud size={14} aria-hidden="true" />
+                            <span>{t('resultsPage.viewOrganizationalClimate')}</span>
                         </button>
                         <button
+                            type="button"
+                            aria-pressed={modoVisao === 'microclimas'}
                             onClick={() => setModoVisao('microclimas')}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${modoVisao === 'microclimas'
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-sky-400 ${modoVisao === 'microclimas'
                                 ? 'bg-white text-sky-800 shadow-sm'
                                 : 'text-slate-600 hover:text-slate-900'
                                 }`}
                         >
-                            <UserGroup size={14} /> {t('resultsPage.viewGroupClimate')}
+                            <UserGroup size={14} aria-hidden="true" />
+                            <span>{t('resultsPage.viewGroupClimate')}</span>
                         </button>
                         <button
+                            type="button"
+                            aria-pressed={modoVisao === 'aditivo'}
                             onClick={() => setModoVisao('aditivo')}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${modoVisao === 'aditivo'
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-sky-400 ${modoVisao === 'aditivo'
                                 ? 'bg-white text-sky-800 shadow-sm'
                                 : 'text-slate-600 hover:text-slate-900'
                                 }`}
                         >
-                            <PlusCircle size={14} /> {t('resultsPage.viewGlobalModel')}
+                            <PlusCircle size={14} aria-hidden="true" />
+                            <span>{t('resultsPage.viewGlobalModel')}</span>
                         </button>
                         <button
+                            type="button"
+                            aria-pressed={modoVisao === 'interacoes'}
                             onClick={() => setModoVisao('interacoes')}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${modoVisao === 'interacoes'
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-sky-400 ${modoVisao === 'interacoes'
                                 ? 'bg-white text-sky-800 shadow-sm'
                                 : 'text-slate-600 hover:text-slate-900'
                                 }`}
                         >
-                            <Network size={14} /> {t('resultsPage.viewInteractions')}
+                            <Network size={14} aria-hidden="true" />
+                            <span>{t('resultsPage.viewInteractions')}</span>
                         </button>
                     </div>
 
                     {/* Link Discreto para Gaveta do Alfa de Cronbach */}
                     {resultados.alfa_cronbach && (
                         <button
+                            type="button"
+                            aria-expanded={drawerCronbachAberto}
+                            aria-controls="cronbach-drawer"
                             onClick={() => setDrawerCronbachAberto(true)}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:text-sky-800 hover:bg-sky-50 border border-gray-200 hover:border-sky-200 transition-colors"
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:text-sky-800 hover:bg-sky-50 border border-gray-200 hover:border-sky-200 transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
                             title={t('resultsPage.cronbachTooltip')}
                         >
-                            <Blocks size={15} className="text-sky-800" />
-                            {t('resultsPage.cronbachButton')}
+                            <Blocks size={15} className="text-sky-800" aria-hidden="true" />
+                            <span>{t('resultsPage.cronbachButton')}</span>
                         </button>
                     )}
                 </div>
@@ -537,11 +598,11 @@ export default function Resultados() {
                 {modoVisao === 'geral' && (
                     <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 self-start sm:self-center">
                         <span>
-                            <strong>Médias:</strong> {metodoMediaGeral === 'itens_dimensao' ? 'Por dimensão (ponderada)' : 'Por respondente'}
+                            <strong>{t('resultsPage.activeMeansPrefix')}</strong> {metodoMediaGeral === 'itens_dimensao' ? t('resultsPage.activeWeightedMean') : t('resultsPage.activeRespondentMean')}
                         </span>
-                        <span className="text-slate-300">•</span>
+                        <span aria-hidden="true" className="text-slate-300">•</span>
                         <span>
-                            <strong>Escala %:</strong> {metodoPercentualGeral === 'proporcional' ? 'Direta 1–6 (Sem POMP)' : 'POMP'}
+                            <strong>{t('resultsPage.activeScalePrefix')}</strong> {metodoPercentualGeral === 'proporcional' ? t('resultsPage.activeDirectScale') : t('resultsPage.activePompScale')}
                         </span>
                     </div>
                 )}
@@ -563,29 +624,53 @@ export default function Resultados() {
             {modoVisao === 'microclimas' && (
                 variaveisSignificativas.length === 0 ? (
                     <div className="bg-white p-8 rounded-xl border border-gray-200 text-center shadow-sm">
-                        <ShieldCheck size={48} className="mx-auto text-emerald-500 mb-4" />
+                        <ShieldCheck size={48} className="mx-auto text-emerald-600 mb-4" aria-hidden="true" />
                         <h2 className="text-xl font-bold text-slate-900 mb-2">{t('resultsPage.homogeneousClimateTitle')}</h2>
                         <p className="text-sm text-slate-600 max-w-lg mx-auto">
                             {t('resultsPage.homogeneousClimateDescription')}
                         </p>
                     </div>
                 ) : (
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <div className="space-y-6">
 
-                        {/* COLUNA ESQUERDA: SELETOR DE VARIÁVEIS + MÉTRICAS GLOBAIS */}
-                        <div className="lg:col-span-4 space-y-4">
+                        {/* LINHA 1: PERMANOVA E VALIDAÇÃO ESTATÍSTICA LADO A LADO */}
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
                             {/* CARD 1: LISTA DE VARIÁVEIS COM E SEM IMPACTO */}
-                            <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-3.5">
+                            <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-3.5 h-full">
                                 <div className="flex items-center justify-between gap-2">
                                     <h2 className="text-lg font-bold text-slate-900">{t('resultsPage.permanovaHeading')}</h2>
                                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-50 text-sky-800 border border-sky-200">
-                                        <Users size={13} /> {t('resultsPage.validRespondentsBadge', { count: resultados.total_populacao })}
+                                        <Users size={13} aria-hidden="true" />
+                                        <span>{t('resultsPage.validRespondentsBadge', { count: resultados.total_populacao })}</span>
                                     </span>
                                 </div>
+
+                                {variaveisInsignificantes.length > 0 && (
+                                    <div role="group" aria-label={t('resultsPage.permanovaHeading')} className="inline-flex p-0.5 bg-gray-100 rounded-lg border border-gray-200">
+                                        <button
+                                            type="button"
+                                            aria-pressed={filtroPermanova === 'todas'}
+                                            onClick={() => setFiltroPermanova('todas')}
+                                            className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 ${filtroPermanova === 'todas' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                                                }`}
+                                        >
+                                            {t('resultsPage.filterAll', { count: Object.keys(demografia).length })}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            aria-pressed={filtroPermanova === 'significativas'}
+                                            onClick={() => setFiltroPermanova('significativas')}
+                                            className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 ${filtroPermanova === 'significativas' ? 'bg-white text-sky-800 shadow-sm' : 'text-slate-600'
+                                                }`}
+                                        >
+                                            {t('resultsPage.filterSignificant', { count: variaveisSignificativas.length })}
+                                        </button>
+                                    </div>
+                                )}
                                 <div className="flex items-center justify-between pt-1">
-                                    <h2 className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                                    <h3 className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                                         {t('resultsPage.significantVarsHeading')}
-                                    </h2>
+                                    </h3>
                                     <span className="text-xs font-semibold text-sky-800 bg-sky-50 px-2 py-0.5 rounded-full">
                                         {variaveisSignificativas.length}
                                     </span>
@@ -595,44 +680,47 @@ export default function Resultados() {
                                     {variaveisSignificativas.map(([nome, dados]) => {
                                         const selecionada = variavelAtual === nome;
                                         return (
-                                            <div
+                                            <button
                                                 key={nome}
+                                                type="button"
+                                                aria-pressed={selecionada}
                                                 onClick={() => setVariavelSelecionada(nome)}
-                                                className={`p-3.5 rounded-xl border cursor-pointer transition-all ${selecionada
+                                                className={`w-full text-left p-3.5 rounded-xl border cursor-pointer transition-all focus:outline-none focus:ring-2 focus:ring-sky-400 ${selecionada
                                                     ? 'bg-sky-200 border-sky-500 shadow-sm ring-1 ring-sky-400'
-                                                    : 'bg-gray-100 border-gray-400 hover:border-sky-200 hover:bg-gray-200'
+                                                    : 'bg-gray-100 border-gray-300 hover:border-sky-300 hover:bg-gray-200'
                                                     }`}
                                             >
                                                 <div className="flex justify-between items-start gap-2 mb-1.5">
-                                                    <h3 className={`font-semibold text-sm leading-snug ${selecionada ? 'text-sky-800' : 'text-slate-800'}`}>
+                                                    <span className={`font-semibold text-sm leading-snug block ${selecionada ? 'text-sky-900' : 'text-slate-800'}`}>
                                                         {nome}
-                                                    </h3>
-                                                    <span className="text-xs font-bold px-2 py-0.5 rounded bg-sky-200 text-sky-800 shrink-0">
+                                                    </span>
+                                                    <span className="text-xs font-bold px-2 py-0.5 rounded bg-sky-200 text-sky-900 shrink-0">
                                                         {(dados.r2 * 100).toFixed(1).replace('.', ',')}% R²
                                                     </span>
                                                 </div>
-                                                <div className="flex items-center justify-between text-[11px] text-slate-400">
+                                                <div className="flex items-center justify-between text-[11px] text-slate-600">
                                                     <span>p = {formatarPValor(dados.p_permanova)}</span>
                                                     {dados.n_utilizado !== undefined && (
                                                         <span>
-                                                            n = {dados.n_utilizado}
-                                                            {dados.n_omitidos > 0 ? ` (-${dados.n_omitidos})` : ''}
+                                                            {dados.n_omitidos > 0
+                                                                ? t('resultsPage.sampleSizeWithOmittedInline', { n: dados.n_utilizado, omitted: dados.n_omitidos })
+                                                                : t('resultsPage.sampleSizeInline', { n: dados.n_utilizado })}
                                                         </span>
                                                     )}
                                                 </div>
-                                            </div>
+                                            </button>
                                         );
                                     })}
                                 </div>
 
-                                {/* Lista Fixa para Variáveis Sem Impacto ou Sem Variação */}
-                                {variaveisInsignificantes.length > 0 && (
+                                {/* Lista de Variáveis Sem Impacto ou Sem Variação (exibida apenas em 'todas') */}
+                                {filtroPermanova === 'todas' && variaveisInsignificantes.length > 0 && (
                                     <div className="pt-4 mt-2 border-t border-gray-100">
                                         <div className="flex items-center justify-between mb-2.5">
-                                            <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                            <h3 className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                                                 {t('resultsPage.nonSignificantVarsHeading')}
                                             </h3>
-                                            <span className="text-xs font-medium text-slate-400 bg-gray-100 px-2 py-0.5 rounded-full">
+                                            <span className="text-xs font-medium text-slate-600 bg-gray-100 px-2 py-0.5 rounded-full">
                                                 {variaveisInsignificantes.length}
                                             </span>
                                         </div>
@@ -644,20 +732,22 @@ export default function Resultados() {
                                                     className="p-2.5 bg-gray-50 rounded-lg border border-gray-100 flex justify-between items-center gap-2"
                                                 >
                                                     <div>
-                                                        <span className="text-xs font-medium text-slate-600">{nome}</span>
+                                                        <span className="text-xs font-medium text-slate-700">{nome}</span>
                                                         {dados.motivo_exclusao ? (
                                                             <p className="text-[11px] text-sky-800 mt-0.5">{dados.motivo_exclusao}</p>
                                                         ) : (
-                                                            <p className="text-[11px] text-slate-400 mt-0.5">
+                                                            <p className="text-[11px] text-slate-500 mt-0.5">
                                                                 p = {formatarPValor(dados.p_permanova)}
                                                                 {dados.n_utilizado !== undefined && (
-                                                                    <> • n = {dados.n_utilizado}{dados.n_omitidos > 0 ? ` (-${dados.n_omitidos})` : ''}</>
+                                                                    <> • {dados.n_omitidos > 0
+                                                                        ? t('resultsPage.sampleSizeWithOmittedInline', { n: dados.n_utilizado, omitted: dados.n_omitidos })
+                                                                        : t('resultsPage.sampleSizeInline', { n: dados.n_utilizado })}</>
                                                                 )}
                                                             </p>
                                                         )}
                                                     </div>
-                                                    <span className="shrink-0 font-mono text-xs text-slate-400">
-                                                        {dados.motivo_exclusao ? 'N/A' : `${(dados.r2 * 100).toFixed(1).replace('.', ',')}% R²`}
+                                                    <span className="shrink-0 font-mono text-xs text-slate-600">
+                                                        {dados.motivo_exclusao ? t('resultsPage.notAvailable') : `${(dados.r2 * 100).toFixed(1).replace('.', ',')}% R²`}
                                                     </span>
                                                 </div>
                                             ))}
@@ -668,77 +758,79 @@ export default function Resultados() {
 
                             {/* CARD 2: MÉTRICAS MULTIVARIADAS DA VARIÁVEL SELECIONADA */}
                             {dadosAtivos && (
-                                <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-3.5">
-                                    <div className="border-b border-gray-100 pb-2.5">
+                                <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm h-full flex flex-col gap-5">
+                                    <div className="border-b border-gray-100 pb-2.5 shrink-0">
                                         <h2 className="text-lg font-bold text-slate-900">
                                             {t('resultsPage.statisticalValidationTitle')}
                                         </h2>
-                                        <h3 className="text-sm font-medium text-slate-500 truncate mt-0.5" title={variavelAtual}>
+                                        <h3 className="text-sm font-medium text-slate-600 truncate mt-0.5" title={variavelAtual}>
                                             {variavelAtual}
                                         </h3>
                                     </div>
 
-                                    {/* R² e PERMANOVA lado a lado */}
-                                    <div className="grid grid-cols-2 gap-2.5">
-                                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                                            <p className="text-xs font-medium text-slate-600">{t('resultsPage.explanationR2Label')}</p>
-                                            <p className="text-xl font-bold text-sky-800 mt-0.5">
-                                                {(dadosAtivos.r2 * 100).toFixed(1).replace('.', ',')}%
-                                            </p>
-                                            <p className="text-[11px] text-slate-400">{t('resultsPage.varianceSublabel')}</p>
+                                    <div className="flex-1 flex flex-col gap-3.5">
+                                        {/* R² e PERMANOVA lado a lado */}
+                                        <div className="grid grid-cols-2 gap-3 flex-1">
+                                            <div className="p-4 rounded-lg bg-slate-50 border border-slate-100 flex flex-col justify-center">
+                                                <p className="text-xs font-medium text-slate-600">{t('resultsPage.explanationR2Label')}</p>
+                                                <p className="text-2xl font-bold text-sky-800 mt-1">
+                                                    {(dadosAtivos.r2 * 100).toFixed(1).replace('.', ',')}%
+                                                </p>
+                                                <p className="text-[11px] text-slate-500 mt-0.5">{t('resultsPage.varianceSublabel')}</p>
+                                            </div>
+
+                                            <div className="p-4 rounded-lg bg-slate-50 border border-slate-100 flex flex-col justify-center">
+                                                <p className="text-xs font-medium text-slate-600">{t('resultsPage.permanovaHeading')}</p>
+                                                <p className="text-lg font-bold text-slate-900 font-mono mt-1">
+                                                    p = {formatarPValor(dadosAtivos.p_permanova)}
+                                                </p>
+                                                <p className="text-[11px] text-slate-500 mt-0.5">{t('resultsPage.permutationsLabel', { count: (resultados.n_permutacoes || 999).toLocaleString('pt-BR') })}</p>
+                                            </div>
                                         </div>
 
-                                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                                            <p className="text-xs font-medium text-slate-600">{t('resultsPage.permanovaHeading')}</p>
-                                            <p className="text-base font-bold text-slate-900 font-mono mt-1">
-                                                p = {formatarPValor(dadosAtivos.p_permanova)}
-                                            </p>
-                                            <p className="text-[11px] text-slate-400">{t('resultsPage.permutationsLabel', { count: (resultados.n_permutacoes || 999).toLocaleString('pt-BR') })}</p>
-                                        </div>
-                                    </div>
-
-                                    {/* PERMDISP ocupando a largura do card */}
-                                    <div className="p-3 rounded-lg border bg-slate-50 border-sky-200">
-                                        <div className="flex items-center justify-between text-xs font-medium mb-1">
-                                            <span className="text-slate-600">
-                                                {t('resultsPage.permdispValidationLabel')}
-                                            </span>
-                                            <span className="font-mono text-[11px] text-sky-800">
-                                                p = {formatarPValor(dadosAtivos.p_permdisp)}
-                                            </span>
-                                        </div>
-                                        <div className="flex items-center gap-1.5">
-                                            {dadosAtivos.dispersao_diferente ? (
-                                                <>
-                                                    <AlertTriangle size={15} className="text-sky-800 shrink-0" />
-                                                    <span className="text-xs font-semibold text-sky-800">{t('resultsPage.mixedEffectLabel')}</span>
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <CheckCircle size={15} className="text-sky-800 shrink-0" />
-                                                    <span className="text-xs font-semibold text-sky-800">{t('resultsPage.structuralShiftLabel')}</span>
-                                                </>
-                                            )}
+                                        {/* PERMDISP ocupando a largura do card */}
+                                        <div className="mt-4 p-4 rounded-lg border bg-slate-50 border-sky-200 flex-1 flex flex-col justify-center gap-1.5">
+                                            <div className="flex items-center justify-between text-xs font-medium">
+                                                <span className="text-slate-600">
+                                                    {t('resultsPage.permdispValidationLabel')}
+                                                </span>
+                                                <span className="font-mono text-xs font-semibold text-sky-800">
+                                                    p = {formatarPValor(dadosAtivos.p_permdisp)}
+                                                </span>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                {dadosAtivos.dispersao_diferente ? (
+                                                    <>
+                                                        <AlertTriangle size={16} className="text-sky-800 shrink-0" aria-hidden="true" />
+                                                        <span className="text-sm font-semibold text-sky-800">{t('resultsPage.mixedEffectLabel')}</span>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <CheckCircle size={16} className="text-sky-800 shrink-0" aria-hidden="true" />
+                                                        <span className="text-sm font-semibold text-sky-800">{t('resultsPage.structuralShiftLabel')}</span>
+                                                    </>
+                                                )}
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
                             )}
                         </div>
 
-                        {/* COLUNA DIREITA: DETALHES DA VARIÁVEL SELECIONADA */}
+                        {/* LINHAS 2 E 3: RADAR E POST-HOC EM LARGURA TOTAL */}
                         {dadosAtivos && (
-                            <div className="lg:col-span-8 space-y-6">
+                            <div className="space-y-6">
 
-                                {/* RADAR COMPARATIVO DOS GRUPOS (DESTAQUE VISUAL IMEDIATO) */}
+                                {/* RADAR COMPARATIVO DOS GRUPOS */}
                                 <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
                                     <h2 className="text-lg font-bold text-slate-900">
                                         {t('resultsPage.groupClimateProfileTitle')}
                                     </h2>
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
                                         <div>
-                                            <h2 className="text-lg font-bold text-slate-900">
+                                            <h3 className="text-base font-bold text-slate-900">
                                                 <span className="font-medium text-slate-600">{variavelAtual}</span>
-                                            </h2>
+                                            </h3>
                                         </div>
                                         {dadosAtivos.contagens && (
                                             <div className="flex flex-wrap gap-1.5">
@@ -747,24 +839,24 @@ export default function Resultados() {
                                                         key={cat}
                                                         className="text-xs px-2.5 py-0.5 rounded-full bg-gray-50 border border-gray-200 text-slate-600 font-medium"
                                                     >
-                                                        <span className="inline-block w-2 h-2 rounded-full mr-1" style={{ backgroundColor: CORES_CATEGORIAS[idx % CORES_CATEGORIAS.length] }} />
+                                                        <span aria-hidden="true" className="inline-block w-2 h-2 rounded-full mr-1" style={{ backgroundColor: CORES_CATEGORIAS[idx % CORES_CATEGORIAS.length] }} />
                                                         {cat}: <strong className="font-semibold text-slate-800">{dadosAtivos.contagens[cat] ?? '-'}</strong>
                                                     </span>
                                                 ))}
                                             </div>
                                         )}
                                         {dadosAtivos.categorias_omitidas && Object.keys(dadosAtivos.categorias_omitidas).length > 0 && (
-                                            <div className="mt-2 mb-1 px-3 py-2 rounded-lg bg-amber-50/70 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
-                                                <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
+                                            <div className="mt-2 mb-1 px-3 py-2 rounded-lg bg-sky-50/70 border border-sky-200 text-xs text-sky-900 flex items-start gap-2">
+                                                <AlertTriangle size={14} className="text-sky-700 shrink-0 mt-0.5" aria-hidden="true" />
                                                 <div>
                                                     <span className="font-semibold">
                                                         {t('resultsPage.omittedCategoriesPrefix')}
                                                     </span>{' '}
                                                     {Object.entries(dadosAtivos.categorias_omitidas)
-                                                        .map(([cat, n]) => `${cat} (n = ${n})`)
+                                                        .map(([cat, n]) => `${cat} (${t('resultsPage.sampleSizeInline', { n })})`)
                                                         .join(', ')}
                                                     .{' '}
-                                                    <span className="text-amber-700">
+                                                    <span className="text-sky-800">
                                                         {t('resultsPage.omittedCategoriesSuffix', { n: dadosAtivos.n_utilizado })}
                                                     </span>
                                                 </div>
@@ -772,7 +864,7 @@ export default function Resultados() {
                                         )}
                                     </div>
 
-                                    <div className="h-[740px] w-full mt-2">
+                                    <div className="h-[740px] w-full mt-2" role="region" aria-label={`${t('resultsPage.groupClimateProfileTitle')}: ${variavelAtual}`}>
                                         <ResponsiveContainer width="100%" height="100%">
                                             <RadarChart cx="50%" cy="50%" outerRadius="72%" data={dadosRadarMicroclimas}>
                                                 <PolarGrid stroke="#e5e7eb" gridType="circle" />
@@ -782,7 +874,7 @@ export default function Resultados() {
                                                     domain={[1, 216]}
                                                     ticks={ticksEscalaGeometrica}
                                                     tickFormatter={(val) => `${calcularPOMP(Math.cbrt(val)).toFixed(0)}%`}
-                                                    tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 500 }}
+                                                    tick={{ fill: '#64748b', fontSize: 10, fontWeight: 500 }}
                                                 />
                                                 <RechartsTooltip content={<CustomTooltip metodoPerc="pomp" />} />
                                                 <Legend wrapperStyle={{ paddingTop: '14px', fontSize: '12px' }} />
@@ -812,23 +904,27 @@ export default function Resultados() {
                                             <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                                                 {t('resultsPage.postHocTitle')}
                                             </h3>
-                                            <p className="text-xs text-slate-400 mt-1">
+                                            <p className="text-xs text-slate-500 mt-1">
                                                 {t('resultsPage.postHocSubtitle')}
                                             </p>
                                         </div>
 
                                         {qtdPostHocSig > 0 && (
-                                            <div className="inline-flex p-0.5 bg-gray-100 rounded-lg border border-gray-200 self-start">
+                                            <div role="group" aria-label={t('resultsPage.postHocTitle')} className="inline-flex p-0.5 bg-gray-100 rounded-lg border border-gray-200 self-start">
                                                 <button
+                                                    type="button"
+                                                    aria-pressed={filtroPostHoc === 'todas'}
                                                     onClick={() => setFiltroPostHoc('todas')}
-                                                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${filtroPostHoc === 'todas' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+                                                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 ${filtroPostHoc === 'todas' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
                                                         }`}
                                                 >
                                                     {t('resultsPage.filterAll', { count: dimensoes.length })}
                                                 </button>
                                                 <button
+                                                    type="button"
+                                                    aria-pressed={filtroPostHoc === 'significativas'}
                                                     onClick={() => setFiltroPostHoc('significativas')}
-                                                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${filtroPostHoc === 'significativas' ? 'bg-white text-sky-800 shadow-sm' : 'text-slate-500'
+                                                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 ${filtroPostHoc === 'significativas' ? 'bg-white text-sky-800 shadow-sm' : 'text-slate-600'
                                                         }`}
                                                 >
                                                     {t('resultsPage.filterSignificant', { count: qtdPostHocSig })}
@@ -837,7 +933,7 @@ export default function Resultados() {
                                         )}
                                     </div>
 
-                                    <div className="space-y-2.5">
+                                    <div className="space-y-2.5" aria-live="polite">
                                         {listaPostHocOrdenada.map(([dimensao, stats]) => {
                                             const isSig = stats.significativo;
                                             const temDunn = isSig && Array.isArray(stats.dunn) && stats.dunn.length > 0;
@@ -846,14 +942,13 @@ export default function Resultados() {
                                                 <div
                                                     key={dimensao}
                                                     className={`p-3.5 rounded-lg border transition-colors ${isSig
-                                                        ? 'bg-sky-50/60 border-sky-200 text-sky-800'
-                                                        : 'bg-gray-50/70 border-gray-200 text-slate-600'
+                                                        ? 'bg-sky-50/60 border-sky-200 text-sky-900'
+                                                        : 'bg-gray-50/70 border-gray-200 text-slate-700'
                                                         }`}
                                                 >
-                                                    {/* Linha principal: Dimensão + η²H + KW + FDR */}
                                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                                         <div className="flex items-center gap-2.5">
-                                                            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isSig ? 'bg-sky-500' : 'bg-gray-300'}`} />
+                                                            <span aria-hidden="true" className={`w-2.5 h-2.5 rounded-full shrink-0 ${isSig ? 'bg-sky-600' : 'bg-gray-400'}`} />
                                                             <span className="font-semibold text-sm">{dimensao}</span>
                                                         </div>
 
@@ -861,8 +956,8 @@ export default function Resultados() {
                                                             {(stats.eta2_h ?? stats.epsilon2) !== undefined && (
                                                                 <span
                                                                     className={`px-2 py-0.5 rounded border ${isSig
-                                                                        ? 'bg-white border-sky-200 text-sky-800 font-semibold'
-                                                                        : 'bg-white border-gray-200 text-slate-500'
+                                                                        ? 'bg-white border-sky-200 text-sky-900 font-semibold'
+                                                                        : 'bg-white border-gray-200 text-slate-600'
                                                                         }`}
                                                                     title={t('resultsPage.eta2Title')}
                                                                 >
@@ -870,15 +965,15 @@ export default function Resultados() {
                                                                 </span>
                                                             )}
                                                             <span
-                                                                className="px-2 py-0.5 rounded bg-white border border-gray-200 text-slate-600"
+                                                                className="px-2 py-0.5 rounded bg-white border border-gray-200 text-slate-700"
                                                                 title={t('resultsPage.kwTitle')}
                                                             >
                                                                 KW: p = {formatarPValor(stats.p_raw)}
                                                             </span>
                                                             <span
                                                                 className={`px-2 py-0.5 rounded font-semibold border ${isSig
-                                                                    ? 'bg-sky-200 border-sky-400 text-sky-800'
-                                                                    : 'bg-gray-100 border-gray-200 text-slate-500'
+                                                                    ? 'bg-sky-200 border-sky-400 text-sky-900'
+                                                                    : 'bg-gray-100 border-gray-200 text-slate-600'
                                                                     }`}
                                                                 title={t('resultsPage.fdrTitle')}
                                                             >
@@ -887,10 +982,9 @@ export default function Resultados() {
                                                         </div>
                                                     </div>
 
-                                                    {/* Subseção do Pós-Teste de Dunn (exibida apenas se FDR < 0,05 e k >= 3) */}
                                                     {temDunn && (
                                                         <div className="mt-2.5 pt-2.5 border-t border-sky-200/70">
-                                                            <p className="text-[11px] font-semibold text-sky-800/80 mb-1.5">
+                                                            <p className="text-[11px] font-semibold text-sky-900/80 mb-1.5">
                                                                 {t('resultsPage.dunnHeading')}
                                                             </p>
                                                             <div className="flex flex-wrap gap-1.5">
@@ -898,13 +992,16 @@ export default function Resultados() {
                                                                     <span
                                                                         key={idx}
                                                                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] border ${par.significativo
-                                                                            ? 'bg-sky-200 border-sky-400 text-sky-800 font-semibold'
-                                                                            : 'bg-white/80 border-gray-200 text-slate-500'
+                                                                            ? 'bg-sky-200 border-sky-400 text-sky-900 font-semibold'
+                                                                            : 'bg-white/80 border-gray-200 text-slate-600'
                                                                             }`}
-                                                                        title={`z = ${Number(par.z).toFixed(2).replace('.', ',')} | p bruto = ${formatarPValor(par.p_raw)}`}
+                                                                        title={t('resultsPage.dunnTooltip', {
+                                                                            z: Number(par.z).toFixed(2).replace('.', ','),
+                                                                            pRaw: formatarPValor(par.p_raw)
+                                                                        })}
                                                                     >
                                                                         <span>{par.grupo_a} × {par.grupo_b}</span>
-                                                                        <span className="font-mono opacity-85">
+                                                                        <span className="font-mono opacity-90">
                                                                             (p = {formatarPValor(par.p_adj)})
                                                                         </span>
                                                                     </span>
@@ -919,7 +1016,7 @@ export default function Resultados() {
                                         {qtdPostHocSig === 0 && (
                                             <div className="bg-slate-50 p-4 rounded-lg border border-slate-200 mt-2">
                                                 <p className="text-sm text-slate-800 font-semibold mb-1">{t('resultsPage.systemicEffectTitle')}</p>
-                                                <p className="text-xs text-slate-500 leading-relaxed">
+                                                <p className="text-xs text-slate-600 leading-relaxed">
                                                     {t('resultsPage.systemicEffectDescription')}
                                                 </p>
                                             </div>
@@ -945,43 +1042,49 @@ export default function Resultados() {
                         <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-3">
                             <div className="flex items-center justify-between">
                                 <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                    <SlidersHorizontal size={16} className="text-sky-800" />
-                                    {t('resultsPage.filtersTitle')}
+                                    <SlidersHorizontal size={16} className="text-sky-800" aria-hidden="true" />
+                                    <span>{t('resultsPage.filtersTitle')}</span>
                                 </h3>
                                 {dadosVisaoGeral.temFiltro && (
                                     <button
+                                        type="button"
                                         onClick={() => setFiltrosGerais({})}
-                                        className="inline-flex items-center gap-1 text-xs font-semibold text-sky-800 hover:text-sky-800"
+                                        className="inline-flex items-center gap-1 text-xs font-semibold text-sky-800 hover:text-sky-950 focus:outline-none focus:ring-2 focus:ring-sky-400 rounded px-1.5 py-0.5"
                                     >
-                                        <RotateCcw size={13} /> {t('resultsPage.clearFilters')}
+                                        <RotateCcw size={13} aria-hidden="true" />
+                                        <span>{t('resultsPage.clearFilters')}</span>
                                     </button>
                                 )}
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-                                {opcoesFiltrosDisponiveis.map(([coluna, opcoes]) => (
-                                    <div key={coluna}>
-                                        <label className="block text-xs font-medium text-slate-600 mb-1 truncate" title={coluna}>
-                                            {coluna}
-                                        </label>
-                                        <select
-                                            value={filtrosGerais[coluna] || 'TODOS'}
-                                            onChange={(e) => setFiltrosGerais(prev => ({ ...prev, [coluna]: e.target.value }))}
-                                            className="w-full text-xs rounded-lg border border-gray-300 bg-gray-50 px-2.5 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white"
-                                        >
-                                            <option value="TODOS">{t('resultsPage.allParticipantsOption')}</option>
-                                            {opcoes.map(op => (
-                                                <option key={op} value={op}>{op}</option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                ))}
+                                {opcoesFiltrosDisponiveis.map(([coluna, opcoes], idx) => {
+                                    const filterId = `global-filter-${idx}`;
+                                    return (
+                                        <div key={coluna}>
+                                            <label htmlFor={filterId} className="block text-xs font-medium text-slate-700 mb-1 truncate" title={coluna}>
+                                                {coluna}
+                                            </label>
+                                            <select
+                                                id={filterId}
+                                                value={filtrosGerais[coluna] || 'TODOS'}
+                                                onChange={(e) => setFiltrosGerais(prev => ({ ...prev, [coluna]: e.target.value }))}
+                                                className="w-full text-xs rounded-lg border border-gray-300 bg-gray-50 px-2.5 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white"
+                                            >
+                                                <option value="TODOS">{t('resultsPage.allParticipantsOption')}</option>
+                                                {opcoes.map(op => (
+                                                    <option key={op} value={op}>{op}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    );
+                                })}
                             </div>
                         </div>
                     )}
 
                     {/* HERO INDICADOR GERAL DE CLIMA */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4" aria-live="polite">
                         <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm md:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div>
                                 <span className="text-base font-bold text-slate-900 block">
@@ -995,7 +1098,7 @@ export default function Resultados() {
                                         {t('resultsPage.meanOfSix', { media: dadosVisaoGeral.mediaGlobal.toFixed(2).replace('.', ',') })}
                                     </span>
                                 </div>
-                                <p className="text-xs text-slate-400 mt-1.5">
+                                <p className="text-xs text-slate-500 mt-1.5">
                                     {t('resultsPage.globalSynthesisDescription', { count: dimensoes.length })}
                                 </p>
                             </div>
@@ -1015,7 +1118,7 @@ export default function Resultados() {
                             <span className="text-base font-bold text-slate-900">{t('resultsPage.sampleSliceTitle')}</span>
                             <div className="flex items-baseline gap-2 mt-1.5">
                                 <span className="text-3xl font-bold text-slate-900">{dadosVisaoGeral.n}</span>
-                                <span className="text-sm text-slate-500">
+                                <span className="text-sm text-slate-600">
                                     {t('resultsPage.sampleOfTotal', {
                                         total: dadosVisaoGeral.total,
                                         percent: ((dadosVisaoGeral.n / (dadosVisaoGeral.total || 1)) * 100).toFixed(0)
@@ -1023,8 +1126,8 @@ export default function Resultados() {
                                 </span>
                             </div>
                             {dadosVisaoGeral.n > 0 && dadosVisaoGeral.n < 5 && (
-                                <p className="flex items-center gap-1.5 text-xs text-amber-600 mt-1.5 font-medium">
-                                    <AlertTriangle size={14} className="shrink-0" />
+                                <p className="flex items-center gap-1.5 text-xs text-amber-700 mt-1.5 font-medium">
+                                    <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
                                     <span>{t('resultsPage.smallSampleWarning')}</span>
                                 </p>
                             )}
@@ -1032,21 +1135,21 @@ export default function Resultados() {
                     </div>
 
                     {dadosVisaoGeral.n === 0 ? (
-                        <div className="bg-white p-8 rounded-xl border border-gray-200 text-center">
-                            <p className="text-sm text-slate-600 font-medium">{t('resultsPage.noMatchingParticipants')}</p>
+                        <div className="bg-white p-8 rounded-xl border border-gray-200 text-center" role="status" aria-live="polite">
+                            <p className="text-sm text-slate-700 font-medium">{t('resultsPage.noMatchingParticipants')}</p>
                         </div>
                     ) : (
                         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                             {/* RADAR DO CLIMA GERAL */}
                             <div className="lg:col-span-7 bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
                                 <h3 className="text-lg font-bold text-slate-900">{t('resultsPage.orgClimateProfileTitle')}</h3>
-                                <p className="text-xs text-slate-400 mt-0.5 mb-2">
+                                <p className="text-xs text-slate-500 mt-0.5 mb-2">
                                     {dadosVisaoGeral.temFiltro
                                         ? t('resultsPage.radarSliceVsGlobal')
                                         : t('resultsPage.radarOrgByDim')}
                                 </p>
 
-                                <div className="h-[390px] w-full">
+                                <div className="h-[390px] w-full" role="region" aria-label={t('resultsPage.orgClimateProfileTitle')}>
                                     <ResponsiveContainer width="100%" height="100%">
                                         <RadarChart cx="50%" cy="50%" outerRadius="72%" data={dadosRadarGeral}>
                                             <PolarGrid stroke="#e5e7eb" gridType="circle" />
@@ -1056,7 +1159,7 @@ export default function Resultados() {
                                                 domain={[1, 216]}
                                                 ticks={ticksEscalaGeometrica}
                                                 tickFormatter={(val) => `${calcularPercentualClima(Math.cbrt(val), metodoPercentualGeral).toFixed(0)}%`}
-                                                tick={{ fill: '#94a3b8', fontSize: 10 }}
+                                                tick={{ fill: '#64748b', fontSize: 10 }}
                                             />
                                             <RechartsTooltip content={<CustomTooltip metodoPerc={metodoPercentualGeral} />} />
                                             <Legend wrapperStyle={{ paddingTop: '12px', fontSize: '12px' }} />
@@ -1088,7 +1191,7 @@ export default function Resultados() {
                             {/* RANKING HORIZONTAL DAS DIMENSÕES */}
                             <div className="lg:col-span-5 bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
                                 <h3 className="text-lg font-bold text-slate-900">{t('resultsPage.indicatorsByDimTitle')}</h3>
-                                <p className="text-xs text-slate-400 mt-0.5 mb-4">{t('resultsPage.indicatorsByDimSubtitle')}</p>
+                                <p className="text-xs text-slate-500 mt-0.5 mb-4">{t('resultsPage.indicatorsByDimSubtitle')}</p>
 
                                 <div className="space-y-3.5">
                                     {Object.entries(dadosVisaoGeral.statsDim)
@@ -1098,21 +1201,21 @@ export default function Resultados() {
                                                 ? '#083344'
                                                 : st.percentual >= 65
                                                     ? '#0ea5e9'
-                                                    : '#bae6fd';
+                                                    : '#7dd3fc';
 
                                             return (
                                                 <div key={dim} className="space-y-1">
                                                     <div className="flex justify-between items-baseline gap-2">
                                                         <span className="text-sm font-medium text-slate-700 truncate" title={dim}>{dim}</span>
-                                                        <span className="shrink-0 font-mono text-xs text-slate-600">
-                                                            <span className="text-[11px] text-slate-400">
+                                                        <span className="shrink-0 font-mono text-xs text-slate-700">
+                                                            <span className="text-[11px] text-slate-500">
                                                                 {t('resultsPage.dimStatsDetail', {
                                                                     media: st.media.toFixed(2).replace('.', ','),
                                                                     dp: st.dp.toFixed(2).replace('.', ','),
                                                                     n: st.n_validos
                                                                 })}
-                                                            </span>
-                                                            <strong className="font-semibold text-slate-900">{st.percentual.toFixed(1).replace('.', ',')}%</strong>{' '}
+                                                            </span>{' '}
+                                                            <strong className="font-semibold text-slate-900">{st.percentual.toFixed(1).replace('.', ',')}%</strong>
                                                         </span>
                                                     </div>
                                                     <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
@@ -1150,17 +1253,17 @@ export default function Resultados() {
 
                     {!modeloAditivo ? (
                         <div className="bg-white p-8 rounded-xl border border-gray-200 text-center shadow-sm">
-                            <Layers size={40} className="mx-auto text-sky-500 mb-3" />
+                            <Layers size={40} className="mx-auto text-sky-700 mb-3" aria-hidden="true" />
                             <h3 className="text-base font-bold text-slate-900">{t('resultsPage.additiveNotProcessedTitle')}</h3>
-                            <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                            <p className="text-xs text-slate-600 mt-1 max-w-md mx-auto">
                                 {t('resultsPage.additiveNotProcessedDesc')}
                             </p>
                         </div>
                     ) : !modeloAditivo.viavel ? (
                         <div className="bg-white p-8 rounded-xl border border-gray-200 text-center shadow-sm">
-                            <AlertTriangle size={40} className="mx-auto text-sky-500 mb-3" />
+                            <AlertTriangle size={40} className="mx-auto text-sky-700 mb-3" aria-hidden="true" />
                             <h3 className="text-base font-bold text-slate-900">{t('resultsPage.additiveUnavailableTitle')}</h3>
-                            <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                            <p className="text-xs text-slate-600 mt-1 max-w-md mx-auto">
                                 {modeloAditivo.motivo}
                             </p>
                         </div>
@@ -1169,7 +1272,7 @@ export default function Resultados() {
                             {/* HERO KPIs DO MODELO GLOBAL */}
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
-                                    <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                    <span className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                                         {t('resultsPage.jointExplanationLabel')}
                                     </span>
                                     <div className="flex items-baseline gap-2.5 mt-1.5 flex-wrap">
@@ -1185,44 +1288,44 @@ export default function Resultados() {
                                             </span>
                                         )}
                                     </div>
-                                    <p className="text-xs text-slate-400 mt-1">
+                                    <p className="text-xs text-slate-500 mt-1">
                                         {t('resultsPage.residualLabel', { value: modeloAditivo.r2_residuo_pct.toFixed(1).replace('.', ',') })}
                                     </p>
                                 </div>
 
                                 <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
-                                    <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                    <span className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                                         {t('resultsPage.jointSampleLabel')}
                                     </span>
                                     <div className="flex items-baseline gap-2 mt-1.5">
                                         <span className="text-3xl font-bold text-slate-900">
                                             {modeloAditivo.n_utilizado}
                                         </span>
-                                        <span className="text-xs text-slate-500">
+                                        <span className="text-xs text-slate-600">
                                             {t('resultsPage.jointSampleOfTotal', {
                                                 total: modeloAditivo.n_original,
                                                 percent: modeloAditivo.retencao_pct.toFixed(1).replace('.', ',')
                                             })}
                                         </span>
                                     </div>
-                                    <p className="text-xs text-slate-400 mt-1">
+                                    <p className="text-xs text-slate-500 mt-1">
                                         {t('resultsPage.smallCategoriesRemovedNote')}
                                     </p>
                                 </div>
 
                                 <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
-                                    <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                    <span className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                                         {t('resultsPage.ownEffectsConfirmedLabel')}
                                     </span>
                                     <div className="flex items-baseline gap-2 mt-1.5">
                                         <span className="text-3xl font-bold text-sky-800">
-                                            {modeloAditivo.termos.filter(t => t.significativo_marginal).length}
+                                            {modeloAditivo.termos.filter(termo => termo.significativo_marginal).length}
                                         </span>
-                                        <span className="text-xs text-slate-500">
+                                        <span className="text-xs text-slate-600">
                                             {t('resultsPage.ofVarsInModel', { total: modeloAditivo.termos.length })}
                                         </span>
                                     </div>
-                                    <p className="text-xs text-slate-400 mt-1">
+                                    <p className="text-xs text-slate-500 mt-1">
                                         {t('resultsPage.residualDfAndPerms', {
                                             df: modeloAditivo.df_residuo,
                                             perms: (resultados.n_permutacoes || 999).toLocaleString('pt-BR')
@@ -1237,22 +1340,25 @@ export default function Resultados() {
                                     <h3 className="text-lg font-bold text-slate-900">
                                         {t('resultsPage.marginalDecompositionTitle')}
                                     </h3>
-                                    <p className="text-xs text-slate-400 mt-0.5">
+                                    <p className="text-xs text-slate-500 mt-0.5">
                                         {t('resultsPage.marginalDecompositionSubtitle')}
                                     </p>
                                 </div>
 
                                 <div className="overflow-x-auto">
                                     <table className="w-full text-left border-collapse">
+                                        <caption className="sr-only">
+                                            {t('resultsPage.marginalDecompositionTitle')}
+                                        </caption>
                                         <thead>
                                             <tr className="bg-gray-50 border-b border-gray-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                                                <th className="p-4">{t('resultsPage.colDemographicVar')}</th>
-                                                <th className="p-4 text-right">{t('resultsPage.colRawR2')}</th>
-                                                <th className="p-4 text-right">{t('resultsPage.colRawP')}</th>
-                                                <th className="p-4 text-right">{t('resultsPage.colMarginalR2')}</th>
-                                                <th className="p-4 text-right">{t('resultsPage.colPseudoF')}</th>
-                                                <th className="p-4 text-right">{t('resultsPage.colMarginalP')}</th>
-                                                <th className="p-4 text-center">{t('resultsPage.colDiagnosis')}</th>
+                                                <th scope="col" className="p-4">{t('resultsPage.colDemographicVar')}</th>
+                                                <th scope="col" className="p-4 text-right">{t('resultsPage.colRawR2')}</th>
+                                                <th scope="col" className="p-4 text-right">{t('resultsPage.colRawP')}</th>
+                                                <th scope="col" className="p-4 text-right">{t('resultsPage.colMarginalR2')}</th>
+                                                <th scope="col" className="p-4 text-right">{t('resultsPage.colPseudoF')}</th>
+                                                <th scope="col" className="p-4 text-right">{t('resultsPage.colMarginalP')}</th>
+                                                <th scope="col" className="p-4 text-center">{t('resultsPage.colDiagnosis')}</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-gray-100 text-sm">
@@ -1265,20 +1371,20 @@ export default function Resultados() {
                                                     >
                                                         <td className="p-4 font-semibold text-slate-800">
                                                             {termo.variavel}
-                                                            <span className="ml-2 text-[11px] font-normal text-slate-400">
-                                                                (df = {termo.df})
+                                                            <span className="ml-2 text-[11px] font-normal text-slate-500">
+                                                                {t('resultsPage.degreesOfFreedomInline', { df: termo.df })}
                                                             </span>
                                                         </td>
-                                                        <td className="p-4 text-right font-mono text-xs text-slate-500">
+                                                        <td className="p-4 text-right font-mono text-xs text-slate-600">
                                                             {termo.r2_bruto !== null ? `${termo.r2_bruto.toFixed(1).replace('.', ',')}%` : '-'}
                                                         </td>
-                                                        <td className="p-4 text-right font-mono text-xs text-slate-500">
+                                                        <td className="p-4 text-right font-mono text-xs text-slate-600">
                                                             {formatarPValor(termo.p_bruto)}
                                                         </td>
                                                         <td className="p-4 text-right font-mono text-sm font-bold text-sky-800">
                                                             {termo.r2_marginal.toFixed(1).replace('.', ',')}%
                                                         </td>
-                                                        <td className="p-4 text-right font-mono text-xs text-slate-600">
+                                                        <td className="p-4 text-right font-mono text-xs text-slate-700">
                                                             {termo.pseudo_f.toFixed(2).replace('.', ',')}
                                                         </td>
                                                         <td className="p-4 text-right font-mono text-xs font-semibold text-slate-800">
@@ -1286,11 +1392,12 @@ export default function Resultados() {
                                                         </td>
                                                         <td className="p-4 text-center">
                                                             {sig ? (
-                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-200 text-sky-800 border border-sky-200">
-                                                                    <CheckCircle size={12} /> {t('resultsPage.ownEffectBadge')}
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-200 text-sky-900 border border-sky-300">
+                                                                    <CheckCircle size={12} aria-hidden="true" />
+                                                                    <span>{t('resultsPage.ownEffectBadge')}</span>
                                                                 </span>
                                                             ) : (
-                                                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-slate-500 border border-gray-200">
+                                                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-slate-600 border border-gray-200">
                                                                     {t('resultsPage.noNetEffectBadge')}
                                                                 </span>
                                                             )}
@@ -1323,9 +1430,9 @@ export default function Resultados() {
 
                     {interacoes2a2.length === 0 ? (
                         <div className="bg-white p-8 rounded-xl border border-gray-200 text-center shadow-sm">
-                            <GitMerge size={40} className="mx-auto text-sky-500 mb-3" />
+                            <GitMerge size={40} className="mx-auto text-sky-700 mb-3" aria-hidden="true" />
                             <h3 className="text-base font-bold text-slate-900">{t('resultsPage.noInteractionsTitle')}</h3>
-                            <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                            <p className="text-xs text-slate-600 mt-1 max-w-md mx-auto">
                                 {t('resultsPage.noInteractionsDesc')}
                             </p>
                         </div>
@@ -1338,71 +1445,100 @@ export default function Resultados() {
                                     <div className="flex items-center justify-between gap-2">
                                         <h2 className="text-base font-bold text-slate-900 tracking-tight">{t('resultsPage.evaluatedPairsTitle')}</h2>
                                         <span className="text-xs font-semibold text-sky-800 bg-sky-50 px-2 py-0.5 rounded-full">
-                                            {t('resultsPage.viablePairsCount', { count: paresViaveis.length })}
+                                            {t('resultsPage.viablePairsCount', { count: paresExibidos.length })}
                                         </span>
                                     </div>
 
-                                    {paresViaveis.length === 0 ? (
-                                        <p className="text-xs text-slate-500">
-                                            {t('resultsPage.noViablePairsNote')}
-                                        </p>
-                                    ) : (
-                                        <div className="space-y-2.5">
-                                            {paresViaveis.map((item) => {
-                                                const selecionado = parAtual?.par === item.par;
-                                                const sig = item.interacao?.significativa;
-                                                return (
-                                                    <div
-                                                        key={item.par}
-                                                        onClick={() => setParSelecionado(item.par)}
-                                                        className={`p-3.5 rounded-xl border cursor-pointer transition-all ${selecionado
-                                                            ? 'bg-sky-200 border-sky-500 shadow-sm ring-1 ring-sky-400'
-                                                            : 'bg-gray-50 border-gray-200 hover:border-sky-200 hover:bg-gray-100'
-                                                            }`}
-                                                    >
-                                                        <div className="flex justify-between items-start gap-2 mb-1.5">
-                                                            <h3 className={`font-semibold text-sm leading-snug ${selecionado ? 'text-sky-800' : 'text-slate-800'}`}>
-                                                                {item.par}
-                                                            </h3>
-                                                            <span className={`text-xs font-bold px-2 py-0.5 rounded shrink-0 ${sig
-                                                                ? 'bg-sky-800 text-white'
-                                                                : 'bg-sky-200 text-sky-800'
-                                                                }`}>
-                                                                {item.interacao.r2_pct.toFixed(1).replace('.', ',')}% R²
-                                                            </span>
-                                                        </div>
-                                                        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                                                            <span>
-                                                                p = {formatarPValor(item.interacao.p_valor)}
-                                                                {item.interacao.p_fdr !== undefined && (
-                                                                    <strong className={`ml-1.5 ${sig ? 'text-sky-800' : 'text-slate-600'}`}>
-                                                                        • FDR = {formatarPValor(item.interacao.p_fdr)}
-                                                                    </strong>
-                                                                )}
-                                                            </span>
-                                                            <span className="shrink-0">n = {item.n_utilizado} ({item.retencao_pct}%)</span>
-                                                        </div>
-                                                    </div>
-                                                );
-                                            })}
+                                    {(paresViaveis.length > 0 || paresInviaveis.length > 0) && (
+                                        <div role="group" aria-label={t('resultsPage.evaluatedPairsTitle')} className="inline-flex p-0.5 bg-gray-100 rounded-lg border border-gray-200">
+                                            <button
+                                                type="button"
+                                                aria-pressed={filtroParesInteracao === 'todas'}
+                                                onClick={() => setFiltroParesInteracao('todas')}
+                                                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 ${filtroParesInteracao === 'todas' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                                                    }`}
+                                            >
+                                                {t('resultsPage.filterAll', { count: interacoes2a2.length })}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                aria-pressed={filtroParesInteracao === 'significativas'}
+                                                onClick={() => setFiltroParesInteracao('significativas')}
+                                                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 ${filtroParesInteracao === 'significativas' ? 'bg-white text-sky-800 shadow-sm' : 'text-slate-600'
+                                                    }`}
+                                            >
+                                                {t('resultsPage.filterSignificant', { count: paresSignificativos.length })}
+                                            </button>
                                         </div>
                                     )}
 
-                                    {paresInviaveis.length > 0 && (
+                                    <div aria-live="polite">
+                                        {paresExibidos.length === 0 ? (
+                                            <p className="text-xs text-slate-600">
+                                                {filtroParesInteracao === 'significativas'
+                                                    ? t('resultsPage.noInteractionBadge')
+                                                    : t('resultsPage.noViablePairsNote')}
+                                            </p>
+                                        ) : (
+                                            <div className="space-y-2.5">
+                                                {paresExibidos.map((item) => {
+                                                    const selecionado = parAtual?.par === item.par;
+                                                    const sig = item.interacao?.significativa;
+                                                    return (
+                                                        <button
+                                                            key={item.par}
+                                                            type="button"
+                                                            aria-pressed={selecionado}
+                                                            onClick={() => setParSelecionado(item.par)}
+                                                            className={`w-full text-left p-3.5 rounded-xl border cursor-pointer transition-all focus:outline-none focus:ring-2 focus:ring-sky-400 ${selecionado
+                                                                ? 'bg-sky-200 border-sky-500 shadow-sm ring-1 ring-sky-400'
+                                                                : 'bg-gray-50 border-gray-200 hover:border-sky-200 hover:bg-gray-100'
+                                                                }`}
+                                                        >
+                                                            <div className="flex justify-between items-start gap-2 mb-1.5">
+                                                                <span className={`font-semibold text-sm leading-snug block ${selecionado ? 'text-sky-900' : 'text-slate-800'}`}>
+                                                                    {item.par}
+                                                                </span>
+                                                                <span className={`text-xs font-bold px-2 py-0.5 rounded shrink-0 ${sig
+                                                                    ? 'bg-sky-800 text-white'
+                                                                    : 'bg-sky-200 text-sky-900'
+                                                                    }`}>
+                                                                    {item.interacao.r2_pct.toFixed(1).replace('.', ',')}% R²
+                                                                </span>
+                                                            </div>
+                                                            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600">
+                                                                <span>
+                                                                    p = {formatarPValor(item.interacao.p_valor)}
+                                                                    {item.interacao.p_fdr !== undefined && (
+                                                                        <strong className={`ml-1.5 ${sig ? 'text-sky-900' : 'text-slate-700'}`}>
+                                                                            • FDR = {formatarPValor(item.interacao.p_fdr)}
+                                                                        </strong>
+                                                                    )}
+                                                                </span>
+                                                                <span className="shrink-0">{t('resultsPage.sampleSizeInline', { n: item.n_utilizado })} ({item.retencao_pct}%)</span>
+                                                            </div>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {filtroParesInteracao === 'todas' && paresInviaveis.length > 0 && (
                                         <div className="pt-4 mt-2 border-t border-gray-100">
                                             <div className="flex items-center justify-between mb-2.5">
-                                                <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                                <h3 className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                                                     {t('resultsPage.inviablePairsTitle')}
                                                 </h3>
-                                                <span className="text-xs font-medium text-slate-400 bg-gray-100 px-2 py-0.5 rounded-full">
+                                                <span className="text-xs font-medium text-slate-600 bg-gray-100 px-2 py-0.5 rounded-full">
                                                     {paresInviaveis.length}
                                                 </span>
                                             </div>
                                             <div className="space-y-2">
                                                 {paresInviaveis.map((item) => (
                                                     <div key={item.par} className="p-2.5 bg-gray-50 rounded-lg border border-gray-100">
-                                                        <p className="text-xs font-medium text-slate-600">{item.par}</p>
-                                                        <p className="text-[11px] text-slate-400 mt-0.5">{item.motivo}</p>
+                                                        <p className="text-xs font-medium text-slate-700">{item.par}</p>
+                                                        <p className="text-[11px] text-slate-500 mt-0.5">{item.motivo}</p>
                                                     </div>
                                                 ))}
                                             </div>
@@ -1414,12 +1550,12 @@ export default function Resultados() {
                                 {parAtual && (
                                     <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-3">
                                         <div className="border-b border-gray-100 pb-2.5">
-                                            <span className="text-base font-bold text-slate-900 block">
+                                            <h2 className="text-base font-bold text-slate-900 block">
                                                 {t('resultsPage.factorialDecompositionTitle')}
-                                            </span>
-                                            <h3 className="text-xs font-medium text-slate-500 mt-0.5">
+                                            </h2>
+                                            <p className="text-xs font-medium text-slate-600 mt-0.5">
                                                 {t('resultsPage.factorialDecompositionSubtitle', { pair: parAtual.par, count: parAtual.n_subgrupos })}
-                                            </h3>
+                                            </p>
                                         </div>
 
                                         <div className="space-y-2 text-xs">
@@ -1442,19 +1578,19 @@ export default function Resultados() {
                                                 : 'bg-slate-50 border-slate-200'
                                                 }`}>
                                                 <div className="flex justify-between items-center mb-1">
-                                                    <span className="font-semibold text-sky-800">
+                                                    <span className="font-semibold text-sky-900">
                                                         {t('resultsPage.interactionTermLabel', { varA: parAtual.var_a, varB: parAtual.var_b })}
                                                     </span>
-                                                    <span className="font-mono font-bold text-sky-800">
+                                                    <span className="font-mono font-bold text-sky-900">
                                                         {parAtual.interacao.r2_pct.toFixed(1).replace('.', ',')}% R²
                                                     </span>
                                                 </div>
                                                 <div className="flex flex-wrap justify-between items-center gap-1 text-[11px] text-slate-600">
-                                                    <span>F = {parAtual.interacao.pseudo_f.toFixed(2).replace('.', ',')} (df = {parAtual.interacao.df})</span>
+                                                    <span>{t('resultsPage.fStatInline', { f: parAtual.interacao.pseudo_f.toFixed(2).replace('.', ','), df: parAtual.interacao.df })}</span>
                                                     <span className="font-mono">
                                                         p = {formatarPValor(parAtual.interacao.p_valor)}
                                                         {parAtual.interacao.p_fdr !== undefined && (
-                                                            <strong className="ml-1.5 text-sky-800">
+                                                            <strong className="ml-1.5 text-sky-900">
                                                                 • FDR = {formatarPValor(parAtual.interacao.p_fdr)}
                                                             </strong>
                                                         )}
@@ -1474,14 +1610,14 @@ export default function Resultados() {
                                                     <div className="flex items-center gap-1.5">
                                                         {parAtual.permdisp.dispersao_diferente ? (
                                                             <>
-                                                                <AlertTriangle size={15} className="text-sky-800 shrink-0" />
+                                                                <AlertTriangle size={15} className="text-sky-800 shrink-0" aria-hidden="true" />
                                                                 <span className="text-xs font-semibold text-sky-800">
                                                                     {t('resultsPage.mixedEffectLabel')}
                                                                 </span>
                                                             </>
                                                         ) : (
                                                             <>
-                                                                <CheckCircle size={15} className="text-sky-800 shrink-0" />
+                                                                <CheckCircle size={15} className="text-sky-800 shrink-0" aria-hidden="true" />
                                                                 <span className="text-xs font-semibold text-sky-800">
                                                                     {t('resultsPage.homogeneousDispersionLabel')}
                                                                 </span>
@@ -1504,15 +1640,15 @@ export default function Resultados() {
                                                 <h2 className="text-lg font-bold text-slate-900">
                                                     {t('resultsPage.combinedSubgroupsProfileTitle')}
                                                 </h2>
-                                                <p className="text-xs text-slate-500 mt-0.5">
+                                                <p className="text-xs text-slate-600 mt-0.5">
                                                     {parAtual.par} — {parAtual.interacao.significativa
                                                         ? t('resultsPage.interactionSignificantNote')
                                                         : t('resultsPage.interactionNotSignificantNote')}
                                                 </p>
                                             </div>
                                             <span className={`text-xs font-semibold px-2.5 py-1 rounded-full self-start shrink-0 ${parAtual.interacao.significativa
-                                                ? 'bg-sky-200 text-sky-800 border border-sky-200'
-                                                : 'bg-gray-100 text-slate-600 border border-gray-200'
+                                                ? 'bg-sky-200 text-sky-900 border border-sky-300'
+                                                : 'bg-gray-100 text-slate-700 border border-gray-200'
                                                 }`}>
                                                 {parAtual.interacao.significativa ? t('resultsPage.combinedMicroclimateBadge') : t('resultsPage.noInteractionBadge')}
                                             </span>
@@ -1522,18 +1658,19 @@ export default function Resultados() {
                                             {subgruposParAtual.map(([nomeSub, infoSub], idx) => (
                                                 <span
                                                     key={nomeSub}
-                                                    className="text-xs px-2.5 py-0.5 rounded-full bg-gray-50 border border-gray-200 text-slate-600 font-medium"
+                                                    className="text-xs px-2.5 py-0.5 rounded-full bg-gray-50 border border-gray-200 text-slate-700 font-medium"
                                                 >
                                                     <span
+                                                        aria-hidden="true"
                                                         className="inline-block w-2 h-2 rounded-full mr-1"
                                                         style={{ backgroundColor: CORES_CATEGORIAS[idx % CORES_CATEGORIAS.length] }}
                                                     />
-                                                    {nomeSub}: <strong className="font-semibold text-slate-800">{infoSub.n}</strong>
+                                                    {nomeSub}: <strong className="font-semibold text-slate-900">{infoSub.n}</strong>
                                                 </span>
                                             ))}
                                         </div>
 
-                                        <div className="h-[740px] w-full mt-2">
+                                        <div className="h-[740px] w-full mt-2" role="region" aria-label={`${t('resultsPage.combinedSubgroupsProfileTitle')}: ${parAtual.par}`}>
                                             <ResponsiveContainer width="100%" height="100%">
                                                 <RadarChart cx="50%" cy="50%" outerRadius="78%" data={dadosRadarInteracao}>
                                                     <PolarGrid stroke="#e5e7eb" gridType="circle" />
@@ -1543,7 +1680,7 @@ export default function Resultados() {
                                                         domain={[1, 216]}
                                                         ticks={ticksEscalaGeometrica}
                                                         tickFormatter={(val) => `${calcularPOMP(Math.cbrt(val)).toFixed(0)}%`}
-                                                        tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 500 }}
+                                                        tick={{ fill: '#64748b', fontSize: 10, fontWeight: 500 }}
                                                     />
                                                     <RechartsTooltip content={<CustomTooltip metodoPerc="pomp" />} />
                                                     <Legend wrapperStyle={{ paddingTop: '14px', fontSize: '12px' }} />
@@ -1565,46 +1702,78 @@ export default function Resultados() {
                                             </ResponsiveContainer>
                                         </div>
                                     </div>
-                                    {/* POST-HOC POR DIMENSÃO (EXIBIDO APENAS SE A INTERAÇÃO FOR SIGNIFICATIVA NO FDR) */}
-                                    {parAtual.interacao.significativa && parAtual.post_hoc && Object.keys(parAtual.post_hoc).length > 0 && (
+
+                                    {/* POST-HOC POR DIMENSÃO */}
+                                    {parAtual.interacao.significativa && parAtual.post_hoc && totalPostHocInteracao > 0 && (
                                         <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-                                            <div className="mb-4">
-                                                <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                                                    <CheckCheck size={18} className="text-sky-800" /> {t('resultsPage.leadingDimensionsTitle')}
-                                                </h3>
-                                                <p className="text-xs text-slate-400 mt-1">
-                                                    {t('resultsPage.leadingDimensionsSubtitle')}
-                                                </p>
+                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                                                <div>
+                                                    <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                                                        <CheckCheck size={18} className="text-sky-800" aria-hidden="true" />
+                                                        <span>{t('resultsPage.leadingDimensionsTitle')}</span>
+                                                    </h3>
+                                                    <p className="text-xs text-slate-500 mt-1">
+                                                        {t('resultsPage.leadingDimensionsSubtitle')}
+                                                    </p>
+                                                </div>
+
+                                                <div role="group" aria-label={t('resultsPage.leadingDimensionsTitle')} className="inline-flex p-0.5 bg-gray-100 rounded-lg border border-gray-200 self-start">
+                                                    <button
+                                                        type="button"
+                                                        aria-pressed={filtroPostHocInteracao === 'todas'}
+                                                        onClick={() => setFiltroPostHocInteracao('todas')}
+                                                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 ${filtroPostHocInteracao === 'todas' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                                                            }`}
+                                                    >
+                                                        {t('resultsPage.filterAll', { count: totalPostHocInteracao })}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        aria-pressed={filtroPostHocInteracao === 'significativas'}
+                                                        onClick={() => setFiltroPostHocInteracao('significativas')}
+                                                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 ${filtroPostHocInteracao === 'significativas' ? 'bg-white text-sky-800 shadow-sm' : 'text-slate-600'
+                                                            }`}
+                                                    >
+                                                        {t('resultsPage.filterSignificant', { count: qtdPostHocInteracaoSig })}
+                                                    </button>
+                                                </div>
                                             </div>
 
-                                            <div className="space-y-2">
-                                                {Object.entries(parAtual.post_hoc)
-                                                    .sort((a, b) => a[1].p_fdr - b[1].p_fdr)
-                                                    .map(([dim, stats]) => (
-                                                        <div
-                                                            key={dim}
-                                                            className={`p-3 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${stats.significativo
-                                                                ? 'bg-sky-50/60 border-sky-200 text-sky-800'
-                                                                : 'bg-gray-50/70 border-gray-200 text-slate-600'
-                                                                }`}
-                                                        >
-                                                            <div className="flex items-center gap-2.5">
-                                                                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${stats.significativo ? 'bg-sky-500' : 'bg-gray-300'}`} />
-                                                                <span className="font-semibold text-sm">{dim}</span>
-                                                            </div>
-                                                            <div className="flex items-center gap-2 text-xs font-mono shrink-0">
-                                                                <span className="px-2 py-0.5 rounded bg-white border border-gray-200 text-slate-600">
-                                                                    KW: p = {formatarPValor(stats.p_raw)}
-                                                                </span>
-                                                                <span className={`px-2 py-0.5 rounded font-semibold border ${stats.significativo
-                                                                    ? 'bg-sky-200 border-sky-400 text-sky-800'
-                                                                    : 'bg-gray-100 border-gray-200 text-slate-500'
-                                                                    }`}>
-                                                                    FDR: p = {formatarPValor(stats.p_fdr)}
-                                                                </span>
-                                                            </div>
+                                            <div className="space-y-2" aria-live="polite">
+                                                {listaPostHocInteracaoOrdenada.map(([dim, stats]) => (
+                                                    <div
+                                                        key={dim}
+                                                        className={`p-3 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${stats.significativo
+                                                            ? 'bg-sky-50/60 border-sky-200 text-sky-900'
+                                                            : 'bg-gray-50/70 border-gray-200 text-slate-700'
+                                                            }`}
+                                                    >
+                                                        <div className="flex items-center gap-2.5">
+                                                            <span aria-hidden="true" className={`w-2.5 h-2.5 rounded-full shrink-0 ${stats.significativo ? 'bg-sky-600' : 'bg-gray-400'}`} />
+                                                            <span className="font-semibold text-sm">{dim}</span>
                                                         </div>
-                                                    ))}
+                                                        <div className="flex items-center gap-2 text-xs font-mono shrink-0">
+                                                            <span className="px-2 py-0.5 rounded bg-white border border-gray-200 text-slate-700">
+                                                                KW: p = {formatarPValor(stats.p_raw)}
+                                                            </span>
+                                                            <span className={`px-2 py-0.5 rounded font-semibold border ${stats.significativo
+                                                                ? 'bg-sky-200 border-sky-400 text-sky-900'
+                                                                : 'bg-gray-100 border-gray-200 text-slate-600'
+                                                                }`}>
+                                                                FDR: p = {formatarPValor(stats.p_fdr)}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                ))}
+
+                                                {qtdPostHocInteracaoSig === 0 && filtroPostHocInteracao === 'significativas' && (
+                                                    <div className="bg-slate-50 p-4 rounded-lg border border-slate-200 mt-2">
+                                                        <p className="text-sm text-slate-800 font-semibold mb-1">{t('resultsPage.systemicEffectTitle')}</p>
+                                                        <p className="text-xs text-slate-600 leading-relaxed">
+                                                            {t('resultsPage.systemicEffectDescription')}
+                                                        </p>
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
                                     )}
@@ -1619,33 +1788,42 @@ export default function Resultados() {
             {/* GAVETA LATERAL (DRAWER): AUDITORIA PSICOMÉTRICA (ALFA DE CRONBACH)    */}
             {/* ===================================================================== */}
             {drawerCronbachAberto && resultados.alfa_cronbach && (
-                <div className="fixed inset-0 z-50 flex justify-end">
-                    {/* Fundo escurecido clicável */}
+                <div
+                    id="cronbach-drawer"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="cronbach-drawer-title"
+                    className="fixed inset-0 z-50 flex justify-end"
+                >
                     <div
+                        aria-hidden="true"
                         className="fixed inset-0 bg-black/30 backdrop-blur-[1px] transition-opacity"
                         onClick={() => setDrawerCronbachAberto(false)}
                     />
 
-                    {/* Painel Lateral */}
                     <div className="relative z-10 w-full max-w-md bg-white h-full shadow-2xl border-l border-gray-200 flex flex-col">
                         <div className="p-5 border-b border-gray-100 flex items-center justify-between">
                             <div className="flex items-center gap-2">
-                                <Blocks className="text-sky-800" size={22} />
+                                <Blocks className="text-sky-800" size={22} aria-hidden="true" />
                                 <div>
-                                    <h3 className="font-bold text-slate-900 text-lg">{t('resultsPage.cronbachDrawerTitle')}</h3>
-                                    <p className="text-xs text-slate-500">{t('resultsPage.cronbachDrawerSubtitle')}</p>
+                                    <h2 id="cronbach-drawer-title" className="font-bold text-slate-900 text-lg">
+                                        {t('resultsPage.cronbachDrawerTitle')}
+                                    </h2>
+                                    <p className="text-xs text-slate-600">{t('resultsPage.cronbachDrawerSubtitle')}</p>
                                 </div>
                             </div>
                             <button
+                                type="button"
                                 onClick={() => setDrawerCronbachAberto(false)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-gray-100"
+                                aria-label={t('categorizationPage.doneButton')}
+                                className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
                             >
-                                <X size={20} />
+                                <X size={20} aria-hidden="true" />
                             </button>
                         </div>
 
                         <div className="p-5 overflow-y-auto flex-1 space-y-3">
-                            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-500 leading-relaxed">
+                            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
                                 {t('resultsPage.cronbachGuideText')}
                             </div>
 
@@ -1656,28 +1834,29 @@ export default function Resultados() {
                                     const alfaVal = isNum ? stats.alfa : 0;
 
                                     const statusColor = !isNum
-                                        ? 'text-slate-500 bg-gray-50 border-gray-200'
+                                        ? 'text-slate-700 bg-gray-50 border-gray-200'
                                         : alfaVal >= 0.7
-                                            ? 'text-sky-800 bg-sky-50/70 border-sky-200'
+                                            ? 'text-sky-900 bg-sky-50/70 border-sky-200'
                                             : alfaVal >= 0.6
-                                                ? 'text-sky-400 bg-sky-50/70 border-sky-200'
-                                                : 'text-red-400 bg-sky-50/70 border-sky-200';
+                                                ? 'text-sky-800 bg-sky-50/70 border-sky-200'
+                                                : 'text-red-700 bg-red-50/60 border-red-200';
 
                                     return (
                                         <div key={dim} className={`p-3.5 rounded-xl border ${statusColor} flex justify-between items-center gap-3`}>
                                             <div>
                                                 <p className="font-semibold text-sm">{dim}</p>
-                                                <p className="text-xs opacity-75">
-                                                    {t('resultsPage.itemsEvaluatedLabel', { count: stats.itens })} {stats.n_validos ? `• n = ${stats.n_validos}` : ''}
+                                                <p className="text-xs opacity-85">
+                                                    {t('resultsPage.itemsEvaluatedLabel', { count: stats.itens })} {stats.n_validos ? `• ${t('resultsPage.sampleSizeInline', { n: stats.n_validos })}` : ''}
                                                 </p>
                                             </div>
                                             <div className="text-right shrink-0">
                                                 <p className="text-lg font-bold font-mono">
-                                                    {isNum ? alfaVal.toFixed(3).replace('.', ',') : 'N/A'}
+                                                    {isNum ? alfaVal.toFixed(3).replace('.', ',') : t('resultsPage.notAvailable')}
                                                 </p>
                                                 {isNum && alfaVal < 0.6 && (
                                                     <span className="text-[11px] font-semibold uppercase inline-flex items-center gap-1 mt-0.5">
-                                                        <AlertTriangle size={11} /> {alfaVal < 0 ? t('resultsPage.checkReversedItems') : t('resultsPage.reviewScale')}
+                                                        <AlertTriangle size={11} aria-hidden="true" />
+                                                        <span>{alfaVal < 0 ? t('resultsPage.checkReversedItems') : t('resultsPage.reviewScale')}</span>
                                                     </span>
                                                 )}
                                             </div>

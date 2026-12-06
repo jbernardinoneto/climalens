@@ -7,35 +7,11 @@ self.onmessage = async (event) => {
 
     if (tipo === 'INICIAR_ANALISE') {
         try {
-            const { dados, mapeamento, opcoes, estadoLimpeza } = payload;
+            const { dados, mapeamento, opcoes } = payload;
             const opcoesSeguras = opcoes || {
                 metodoMedia: 'respondente',
                 metodoPercentual: 'pomp'
             };
-
-            const colunasAtivas = estadoLimpeza?.colunasAtivas || {};
-            const linhasAtivas = estadoLimpeza?.linhasAtivas || {};
-
-            // Filtra linhas descartadas e remove colunas descartadas antes de enviar ao Python
-            const dadosFiltrados = (dados || [])
-                .filter((_, index) => linhasAtivas[index] !== false)
-                .map((linha) => {
-                    const novaLinha = {};
-                    for (const [col, valor] of Object.entries(linha)) {
-                        if (colunasAtivas[col] !== false) {
-                            novaLinha[col] = valor;
-                        }
-                    }
-                    return novaLinha;
-                });
-
-            // Remove do mapeamento qualquer coluna que esteja desmarcada na limpeza
-            const mapeamentoFiltrado = {};
-            for (const [col, info] of Object.entries(mapeamento || {})) {
-                if (colunasAtivas[col] !== false) {
-                    mapeamentoFiltrado[col] = info;
-                }
-            }
 
             if (!motorPyodide) {
                 self.postMessage({ type: 'STATUS', mensagem: 'Iniciando ambiente analítico...', progresso: 10 });
@@ -46,8 +22,8 @@ self.onmessage = async (event) => {
 
             self.postMessage({ type: 'STATUS', mensagem: 'Passo 1/3: Validando escalas e matrizes de distância...', progresso: 50 });
 
-            motorPyodide.globals.set("dados_js", dadosFiltrados);
-            motorPyodide.globals.set("mapeamento_js", mapeamentoFiltrado);
+            motorPyodide.globals.set("dados_js", dados);
+            motorPyodide.globals.set("mapeamento_js", mapeamento);
             motorPyodide.globals.set("opcoes_js", opcoesSeguras);
 
             const scriptPython = `
@@ -530,8 +506,6 @@ colunas_demo = []
 dim_map = {}
 
 for col, info in map_dict.items():
-    if col not in df.columns:
-        continue
     if info['tipo'] == 'demo':
         colunas_demo.append(col)
         df[col] = df[col].replace(r'^\\s*$', np.nan, regex=True)
@@ -592,7 +566,7 @@ def calcular_percentual(media, metodo="pomp"):
         return round(max(0.0, min(100.0, (media / 6.0) * 100.0)), 1)
     return round(max(0.0, min(100.0, ((media - 1.0) / 5.0) * 100.0)), 1)
 
-# 1.2 Panorama Geral do Clima e Matriz de Perfis (Suporte a Respondente vs. Pool de Itens)
+# 1.2 Panorama Geral do Clima e Matriz de Perfis
 df_geral = df.dropna(subset=colunas_dim_agrupadas, how='all').reset_index(drop=True)
 n_samples_geral = len(df_geral)
 
@@ -614,32 +588,45 @@ for dim in colunas_dim_agrupadas:
         ss_por_dim[dim] = np.zeros(n_samples_geral, dtype=float)
 
 if metodo_media == "itens_dimensao":
-    # 1b) MÉDIA POR DIMENSÃO (PONDERADA PELO N DE PERGUNTAS RESPONDIDAS)
+    # 1b) MÉTODO "B" EXATO: Média aritmética de cada afirmativa -> Média aritmética das afirmativas do fator
+    medias_fatores_validos = []
+
     for dim in colunas_dim_agrupadas:
         cols_itens_dim = dim_map[dim]
-        mat_itens_geral = df_geral[cols_itens_dim].to_numpy(dtype=float) if n_samples_geral > 0 else np.array([])
-        respostas_validas = mat_itens_geral[~np.isnan(mat_itens_geral)]
+        medias_afirmativas = []
+
+        if n_samples_geral > 0 and len(cols_itens_dim) > 0:
+            for col_item in cols_itens_dim:
+                arr_item = df_geral[col_item].to_numpy(dtype=float)
+                valid_item = arr_item[~np.isnan(arr_item)]
+                if len(valid_item) > 0:
+                    medias_afirmativas.append(float(np.mean(valid_item)))
 
         arr_dim_resp = df_geral[dim].to_numpy(dtype=float) if n_samples_geral > 0 else np.array([])
         n_resp_dim = int(np.sum(~np.isnan(arr_dim_resp)))
-        n_respostas_itens = int(len(respostas_validas))
+        n_afirmativas_validas = len(medias_afirmativas)
 
-        m_dim = float(round(np.mean(respostas_validas), 2)) if n_respostas_itens > 0 else 0.0
-        dp_dim = float(round(np.std(respostas_validas, ddof=1), 2)) if n_respostas_itens > 1 else 0.0
+        if n_afirmativas_validas > 0:
+            media_fator_exata = float(np.mean(medias_afirmativas))
+            medias_fatores_validos.append(media_fator_exata)
+            m_dim = float(round(media_fator_exata, 2))
+            dp_dim = float(round(np.std(medias_afirmativas, ddof=1), 2)) if n_afirmativas_validas > 1 else 0.0
+        else:
+            m_dim = 0.0
+            dp_dim = 0.0
 
         estatisticas_dimensoes[dim] = {
             "media": m_dim,
             "dp": dp_dim,
             "n_validos": n_resp_dim,
-            "n_respostas_itens": n_respostas_itens,
+            "n_afirmativas_validas": n_afirmativas_validas,
             "percentual": calcular_percentual(m_dim, metodo_percentual)
         }
 
-    if n_samples_geral > 0 and len(todas_colunas_questoes) > 0:
-        mat_todos_itens = df_geral[todas_colunas_questoes].to_numpy(dtype=float)
-        todas_respostas_validas = mat_todos_itens[~np.isnan(mat_todos_itens)]
-        media_global = float(round(np.mean(todas_respostas_validas), 2)) if len(todas_respostas_validas) > 0 else 0.0
-        dp_global = float(round(np.std(todas_respostas_validas, ddof=1), 2)) if len(todas_respostas_validas) > 1 else 0.0
+    # Média Global: média aritmética entre os fatores de clima
+    if len(medias_fatores_validos) > 0:
+        media_global = float(round(np.mean(medias_fatores_validos), 2))
+        dp_global = float(round(np.std(medias_fatores_validos, ddof=1), 2)) if len(medias_fatores_validos) > 1 else 0.0
     else:
         media_global = 0.0
         dp_global = 0.0
@@ -694,7 +681,7 @@ registros_base = df_perfis.to_dict(orient='records')
 perfis_respondentes = []
 for idx_r, row in enumerate(registros_base):
     limpo = {k: (None if eh_nao_finito(v) else v) for k, v in row.items()}
-    # Metadados compactos para recálculo exato nos filtros cruzados do front-end
+    # Metadados compactos para recálculo nos filtros cruzados do front-end
     limpo["_pesos"] = {dim: int(pesos_por_dim[dim][idx_r]) for dim in colunas_dim_agrupadas}
     limpo["_somas"] = {dim: round(float(somas_por_dim[dim][idx_r]), 4) for dim in colunas_dim_agrupadas}
     limpo["_ss"] = {dim: round(float(ss_por_dim[dim][idx_r]), 4) for dim in colunas_dim_agrupadas}

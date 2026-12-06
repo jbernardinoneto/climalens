@@ -6,7 +6,7 @@ const BlankPage = ({ titleKey }) => {
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-800 mb-4">{t(titleKey)}</h1>
-      <p className="text-gray-500">O conteúdo desta página será construído nos próximos passos.</p>
+      <p className="text-gray-500">{t('blankPage.placeholder')}</p>
     </div>
   );
 };

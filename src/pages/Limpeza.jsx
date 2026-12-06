@@ -13,6 +13,7 @@ export default function Limpeza() {
   const [colunasAtivas, setColunasAtivas] = useState({});
   const [linhasAtivas, setLinhasAtivas] = useState({});
   const [salvando, setSalvando] = useState(false);
+  const [feedback, setFeedback] = useState(null);
 
   // Carrega as configurações de limpeza ou cria o padrão (tudo ativado)
   const abrirDataset = (dataset) => {
@@ -25,28 +26,34 @@ export default function Limpeza() {
       estadoLins = { ...dataset.estadoLimpeza.linhasAtivas };
     } else {
       // Se for a primeira vez, marca tudo como ativo
-      colunas.forEach(col => estadoCols[col] = true);
-      dataset.dados.forEach((_, index) => estadoLins[index] = true);
+      colunas.forEach((col) => {
+        estadoCols[col] = true;
+      });
+      dataset.dados.forEach((_, index) => {
+        estadoLins[index] = true;
+      });
     }
 
     setColunasAtivas(estadoCols);
     setLinhasAtivas(estadoLins);
+    setFeedback(null);
     setDatasetAtivo(dataset);
   };
 
   const alternarColuna = (coluna) => {
-    setColunasAtivas(prev => ({ ...prev, [coluna]: !prev[coluna] }));
+    setColunasAtivas((prev) => ({ ...prev, [coluna]: !prev[coluna] }));
   };
 
   const alternarLinha = (index) => {
-    setLinhasAtivas(prev => ({ ...prev, [index]: !prev[index] }));
+    setLinhasAtivas((prev) => ({ ...prev, [index]: !prev[index] }));
   };
 
   const salvarLimpeza = async () => {
     setSalvando(true);
+    setFeedback(null);
     try {
       const atualizacao = {
-        estadoLimpeza: { colunasAtivas, linhasAtivas }
+        estadoLimpeza: { colunasAtivas, linhasAtivas },
       };
 
       // Se o dataset já possui mapeamento salvo, remove dele as colunas desmarcadas
@@ -63,15 +70,15 @@ export default function Limpeza() {
       await db.datasets.update(datasetAtivo.id, atualizacao);
 
       // Atualiza o estado local para manter consistência caso salve novamente
-      setDatasetAtivo(prev => ({
+      setDatasetAtivo((prev) => ({
         ...prev,
-        ...atualizacao
+        ...atualizacao,
       }));
 
-      alert(t('cleanPage.saveSuccessAlert'));
+      setFeedback({ type: 'success', message: t('cleanPage.saveSuccessAlert') });
     } catch (error) {
-      console.error("Erro ao salvar:", error);
-      alert(t('cleanPage.saveErrorAlert'));
+      console.error(error);
+      setFeedback({ type: 'error', message: t('cleanPage.saveErrorAlert') });
     } finally {
       setSalvando(false);
     }
@@ -83,51 +90,101 @@ export default function Limpeza() {
 
     return (
       <div className="space-y-6 flex flex-col h-[80vh]">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <button
-              onClick={() => setDatasetAtivo(null)}
-              className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors flex items-center gap-2"
+              type="button"
+              onClick={() => {
+                setFeedback(null);
+                setDatasetAtivo(null);
+              }}
+              className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors flex items-center gap-2 focus:outline-none focus:ring-2 focus:ring-sky-400"
             >
-              <ArrowLeft size={20} /> {t('cleanPage.backButton')}
+              <ArrowLeft size={20} aria-hidden="true" />
+              <span>{t('cleanPage.backButton')}</span>
             </button>
             <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-              <Eraser className="text-sky-800" /> {t('cleanPage.curationTitle', { name: datasetAtivo.nome })}
+              <Eraser className="text-sky-800" aria-hidden="true" />
+              <span>{t('cleanPage.curationTitle', { name: datasetAtivo.nome })}</span>
             </h1>
           </div>
 
           <button
+            type="button"
             onClick={salvarLimpeza}
             disabled={salvando}
-            className="px-6 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-sky-800 transition-colors flex items-center gap-2"
+            aria-busy={salvando}
+            className="px-6 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-sky-900 disabled:bg-gray-300 disabled:text-gray-600 disabled:cursor-not-allowed transition-colors flex items-center gap-2 focus:outline-none focus:ring-2 focus:ring-sky-400"
           >
-            <Save size={20} /> {salvando ? t('cleanPage.savingButton') : t('cleanPage.saveButton')}
+            <Save size={20} aria-hidden="true" />
+            <span>{salvando ? t('cleanPage.savingButton') : t('cleanPage.saveButton')}</span>
           </button>
         </div>
+
+        {feedback && (
+          <div
+            role={feedback.type === 'error' ? 'alert' : 'status'}
+            aria-live="polite"
+            className={`px-4 py-3 rounded-lg text-sm font-medium border ${
+              feedback.type === 'error'
+                ? 'bg-red-50 text-red-800 border-red-200'
+                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+            }`}
+          >
+            {feedback.message}
+          </div>
+        )}
 
         {/* Tabela com Scroll */}
         <div className="flex-1 overflow-auto bg-white border border-gray-200 rounded-xl shadow-sm">
           <table className="w-full text-sm text-left whitespace-nowrap">
+            <caption className="sr-only">
+              {t('cleanPage.curationTitle', { name: datasetAtivo.nome })}
+            </caption>
             <thead className="text-xs text-gray-700 bg-gray-50 sticky top-0 z-10 shadow-sm">
               <tr>
-                <th className="px-4 py-3 border-b border-r border-gray-200 bg-gray-100 w-16 text-center">
-                  <CheckSquare size={16} className="inline text-gray-500" />
+                <th
+                  scope="col"
+                  className="px-4 py-3 border-b border-r border-gray-200 bg-gray-100 w-16 text-center"
+                >
+                  <span className="sr-only">
+                    {t('cleanPage.toggleRowColumnHeader', {
+                      defaultValue: 'Ativar ou desativar linha',
+                    })}
+                  </span>
+                  <CheckSquare size={16} className="inline text-gray-600" aria-hidden="true" />
                 </th>
-                {colunas.map((col) => (
-                  <th key={col} className="px-4 py-3 border-b border-gray-200 bg-gray-50">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={colunasAtivas[col] !== false}
-                        onChange={() => alternarColuna(col)}
-                        className="w-4 h-4 accent-sky-800 text-sky-800 rounded border-gray-300 focus:ring-sky-800 cursor-pointer"
-                      />
-                      <span className={colunasAtivas[col] === false ? 'line-through text-gray-400' : ''}>
-                        {col}
-                      </span>
-                    </label>
-                  </th>
-                ))}
+                {colunas.map((col) => {
+                  const colunaAtiva = colunasAtivas[col] !== false;
+                  return (
+                    <th
+                      key={col}
+                      scope="col"
+                      className="px-4 py-3 border-b border-gray-200 bg-gray-50"
+                    >
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={colunaAtiva}
+                          onChange={() => alternarColuna(col)}
+                          aria-label={`${col} — ${
+                            colunaAtiva
+                              ? t('cleanPage.columnEnabledLabel', {
+                                  defaultValue: 'Coluna habilitada',
+                                })
+                              : t('cleanPage.columnDisabledLabel', {
+                                  defaultValue: 'Coluna desabilitada',
+                                })
+                          }`}
+                          className="w-4 h-4 accent-sky-800 text-sky-800 rounded border-gray-300 focus:ring-2 focus:ring-sky-800 cursor-pointer"
+                        />
+                        <span className={!colunaAtiva ? 'line-through text-gray-500' : ''}>
+                          {col}
+                        </span>
+                      </label>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
@@ -137,20 +194,28 @@ export default function Limpeza() {
                 return (
                   <tr
                     key={index}
-                    className={`border-b border-gray-100 hover:bg-sky-100 transition-colors ${!linhaAtiva ? 'bg-gray-50 opacity-60' : 'bg-white'}`}
+                    className={`border-b border-gray-100 hover:bg-sky-50 transition-colors ${
+                      !linhaAtiva ? 'bg-gray-50 opacity-70' : 'bg-white'
+                    }`}
                   >
                     <td className="px-4 py-2 border-r border-gray-200 text-center bg-gray-50 sticky left-0">
                       <input
                         type="checkbox"
                         checked={linhaAtiva}
                         onChange={() => alternarLinha(index)}
-                        className="w-4 h-4 accent-sky-800 text-sky-800 rounded border-gray-300 focus:ring-sky-800 cursor-pointer"
+                        aria-label={`${t('cleanPage.rowCheckboxLabel', {
+                          number: index + 1,
+                          defaultValue: 'Linha {{number}}',
+                        })}`}
+                        className="w-4 h-4 accent-sky-800 text-sky-800 rounded border-gray-300 focus:ring-2 focus:ring-sky-800 cursor-pointer"
                       />
                     </td>
                     {colunas.map((col) => (
                       <td
                         key={col}
-                        className={`px-4 py-2 ${colunasAtivas[col] === false ? 'text-gray-300 bg-gray-50' : 'text-gray-700'}`}
+                        className={`px-4 py-2 ${
+                          colunasAtivas[col] === false ? 'text-gray-400 bg-gray-50' : 'text-gray-700'
+                        }`}
                       >
                         {linha[col]}
                       </td>
@@ -169,46 +234,59 @@ export default function Limpeza() {
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-        <Eraser className="text-sky-800" /> {t('menu.clean', 'Limpeza de Dados')}
+        <Eraser className="text-sky-800" aria-hidden="true" />
+        <span>{t('menu.clean')}</span>
       </h1>
 
-      <p className="text-gray-600">
-        {t('cleanPage.introDescription')}
-      </p>
+      <p className="text-gray-600">{t('cleanPage.introDescription')}</p>
 
-      {!datasets ? (
-        <p className="text-gray-500">{t('cleanPage.loadingList')}</p>
-      ) : datasets.length === 0 ? (
-        <div className="text-center py-10 bg-white border border-gray-200 rounded-xl border-dashed">
-          <FileSpreadsheet className="mx-auto h-12 w-12 text-gray-400 mb-3" />
-          <p className="text-gray-500">{t('cleanPage.emptyState')}</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {datasets.map((dataset) => (
-            <div
-              key={dataset.id}
-              onClick={() => abrirDataset(dataset)}
-              className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-sky-400 transition-all cursor-pointer group flex flex-col justify-between"
-            >
-              <div>
-                <h3 className="font-bold text-gray-800 text-lg truncate group-hover:text-sky-800 transition-colors">
-                  {dataset.nome}
-                </h3>
-                <p className="text-sm text-gray-500 mt-2">
-                  <span className="font-semibold text-gray-700">{dataset.dados.length}</span> {t('cleanPage.totalRows', { count: dataset.dados.length }).replace(`${dataset.dados.length} `, '')}
-                </p>
-                <p className="text-sm text-gray-500">
-                  <span className="font-semibold text-gray-700">{Object.keys(dataset.dados[0] || {}).length}</span> {t('cleanPage.totalColumns', { count: Object.keys(dataset.dados[0] || {}).length }).replace(`${Object.keys(dataset.dados[0] || {}).length} `, '')}
-                </p>
-              </div>
-              <div className="mt-4 pt-3 border-t border-gray-100 flex items-center text-sky-800 text-sm font-medium">
-                {t('cleanPage.openTable')} <ArrowLeft size={16} className="ml-1 rotate-180" />
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      <div aria-live="polite">
+        {!datasets ? (
+          <p className="text-gray-500">{t('cleanPage.loadingList')}</p>
+        ) : datasets.length === 0 ? (
+          <div className="text-center py-10 bg-white border border-gray-200 rounded-xl border-dashed">
+            <FileSpreadsheet className="mx-auto h-12 w-12 text-gray-400 mb-3" aria-hidden="true" />
+            <p className="text-gray-500">{t('cleanPage.emptyState')}</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {datasets.map((dataset) => {
+              const totalLinhas = dataset.dados.length;
+              const totalColunas = Object.keys(dataset.dados[0] || {}).length;
+
+              return (
+                <div
+                  key={dataset.id}
+                  className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-sky-400 transition-all group flex flex-col justify-between"
+                >
+                  <div>
+                    <h2 className="font-bold text-gray-800 text-lg truncate group-hover:text-sky-800 transition-colors">
+                      {dataset.nome}
+                    </h2>
+                    <p className="text-sm text-gray-600 mt-2">
+                      {t('cleanPage.totalRows', { count: totalLinhas })}
+                    </p>
+                    <p className="text-sm text-gray-600">
+                      {t('cleanPage.totalColumns', { count: totalColunas })}
+                    </p>
+                  </div>
+                  <div className="mt-4 pt-3 border-t border-gray-100">
+                    <button
+                      type="button"
+                      onClick={() => abrirDataset(dataset)}
+                      aria-label={`${t('cleanPage.openTable')}: ${dataset.nome}`}
+                      className="inline-flex items-center text-sky-800 hover:text-sky-950 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-sky-400 rounded"
+                    >
+                      <span>{t('cleanPage.openTable')}</span>
+                      <ArrowLeft size={16} className="ml-1 rotate-180" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

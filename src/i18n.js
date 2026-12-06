@@ -13,6 +13,9 @@ const resources = {
         results: "Resultados",
         settings: "Configurações"
       },
+      blankPage: {
+        placeholder: "O conteúdo desta página será construído nos próximos passos."
+      },
       layout: {
         brandHomeAlt: "Início",
         brandNameAlt: "ClimaLens",
@@ -108,6 +111,19 @@ const resources = {
         reprocessButton: "Reprocessar",
         viewResultsButton: "Ver Resultados",
         noResultsToExportAlert: "Nenhum resultado processado para exportar.",
+        calculationMethodTitle: "Método de Cálculo — Clima Organizacional Geral",
+        weightedMeanLabel: "Média por dimensão (ponderada por perguntas respondidas)",
+        weightedMeanOffDesc: "Desativado (Padrão): Média por respondente. Todos os respondentes têm o mesmo peso na dimensão, independentemente de quantas perguntas responderam.",
+        weightedMeanOnDesc: "Ativado: Média por dimensão. Quem responder 3 perguntas de uma dimensão terá mais peso no cálculo do que quem responder apenas 1.",
+        directPercentLabel: "Cálculo do percentual sem POMP (escala direta 1 a 6)",
+        directPercentOffDesc: "Desativado (Padrão POMP): Escala linearizada de 0% a 100% ((Média - 1) / 5 × 100), onde nota 1 = 0% e nota 6 = 100%.",
+        directPercentOnDesc: "Ativado (Sem POMP): Média proporcional direta sobre os valores de 1 a 6 (Média / 6 × 100), onde nota 1 = 16,7% e nota 6 = 100%.",
+        summaryMeansPrefix: "Médias:",
+        summaryWeightedMean: "Por dimensão (ponderada)",
+        summaryRespondentMean: "Por respondente",
+        summaryPercentPrefix: "Percentual:",
+        summaryDirectPercent: "Escala 1 a 6 (Sem POMP)",
+        summaryPompPercent: "POMP",
         pythonErrorAlert: "Erro no motor Python: {{error}}"
       },
       resultsPage: {
@@ -124,6 +140,19 @@ const resources = {
         viewInteractions: "Interações 2x2",
         cronbachButton: "Confiabilidade (α)",
         cronbachTooltip: "Verificar consistência interna das dimensões",
+        activeMeansPrefix: "Médias:",
+        activeWeightedMean: "Por dimensão (ponderada)",
+        activeRespondentMean: "Por respondente",
+        activeScalePrefix: "Escala %:",
+        activeDirectScale: "Direta 1–6 (Sem POMP)",
+        activePompScale: "POMP",
+        pValueLessThan: "< 0,001",
+        notAvailable: "N/A",
+        degreesOfFreedomInline: "(df = {{df}})",
+        sampleSizeInline: "n = {{n}}",
+        sampleSizeWithOmittedInline: "n = {{n}} (-{{omitted}})",
+        fStatInline: "F = {{f}} (df = {{df}})",
+        dunnTooltip: "z = {{z}} | p bruto = {{pRaw}}",
         views: {
           microclimasTitle: "Microclimas Isolados",
           microclimasSubtitle: "Análise multivariada de microclimas por variáveis demográficas (PERMANOVA)",

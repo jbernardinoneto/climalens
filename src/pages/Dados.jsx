@@ -11,10 +11,11 @@ export default function Dados() {
   const [nomeRepositorio, setNomeRepositorio] = useState('');
   const [arquivo, setArquivo] = useState(null);
   const [carregando, setCarregando] = useState(false);
+  const [feedback, setFeedback] = useState(null);
 
   // Estados para edição inline do título do repositório
   const [editandoId, setEditandoId] = useState(null);
-  const [novoNome, setNovoNome] = useState("");
+  const [novoNome, setNovoNome] = useState('');
 
   // useLiveQuery atualiza a lista automaticamente sempre que o banco muda
   const datasets = useLiveQuery(() => db.datasets.toArray());
@@ -52,14 +53,16 @@ export default function Dados() {
         header: true,
         skipEmptyLines: true,
         complete: (results) => resolve(results.data),
-        error: (error) => reject(error)
+        error: (error) => reject(error),
       });
     });
   };
 
-  const handleSalvarDados = async () => {
+  const handleSalvarDados = async (e) => {
+    e.preventDefault();
     if (!arquivo || !nomeRepositorio.trim()) return;
     setCarregando(true);
+    setFeedback(null);
 
     try {
       let jsonDados = [];
@@ -70,7 +73,7 @@ export default function Dados() {
       } else if (extensao === 'xlsx') {
         jsonDados = await processarExcel(arquivo);
       } else {
-        alert(t('dataPage.unsupportedFormatAlert'));
+        setFeedback({ type: 'error', message: t('dataPage.unsupportedFormatAlert') });
         setCarregando(false);
         return;
       }
@@ -79,30 +82,48 @@ export default function Dados() {
       await db.datasets.add({
         nome: nomeRepositorio.trim(),
         dados: jsonDados,
-        dataCriacao: new Date().toISOString()
+        dataCriacao: new Date().toISOString(),
+      });
+
+      setFeedback({
+        type: 'success',
+        message: t('dataPage.saveSuccessAlert', {
+          defaultValue: 'Repositório salvo com sucesso.',
+        }),
       });
 
       // Limpa os campos após salvar
       setNomeRepositorio('');
       setArquivo(null);
-      document.getElementById('file-upload').value = '';
+      const fileInput = document.getElementById('file-upload');
+      if (fileInput) fileInput.value = '';
     } catch (error) {
-      console.error("Erro ao processar arquivo:", error);
-      alert(t('dataPage.readErrorAlert'));
+      console.error(error);
+      setFeedback({ type: 'error', message: t('dataPage.readErrorAlert') });
     } finally {
       setCarregando(false);
     }
   };
 
-  const deletarDataset = async (id) => {
-    if (window.confirm(t('dataPage.confirmDelete'))) {
+  const deletarDataset = async (id, nome) => {
+    const confirmMessage = t('dataPage.confirmDeleteWithName', {
+      name: nome,
+      defaultValue: t('dataPage.confirmDelete'),
+    });
+    if (window.confirm(confirmMessage)) {
       await db.datasets.delete(id);
+      setFeedback({
+        type: 'success',
+        message: t('dataPage.deleteSuccessAlert', {
+          defaultValue: 'Repositório removido.',
+        }),
+      });
     }
   };
 
   // Função para gravar o novo nome do repositório no IndexedDB
   const salvarNovoNome = async (id, nomeOriginal) => {
-    if (novoNome.trim() !== "" && novoNome.trim() !== nomeOriginal) {
+    if (novoNome.trim() !== '' && novoNome.trim() !== nomeOriginal) {
       await db.datasets.update(id, { nome: novoNome.trim() });
     }
     setEditandoId(null);
@@ -111,18 +132,40 @@ export default function Dados() {
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-        <Database className="text-sky-800" /> {t('menu.data', 'Dados')}
+        <Database className="text-sky-800" aria-hidden="true" />
+        <span>{t('menu.data')}</span>
       </h1>
 
       {/* Sessão de Upload */}
-      <div className="bg-gray-50 p-6 rounded-xl border border-gray-200">
-        <h2 className="text-lg font-semibold text-gray-700 mb-4">{t('dataPage.uploadTitle')}</h2>
-        <div className="flex flex-col md:flex-row gap-4 items-end">
+      <section
+        aria-labelledby="upload-section-title"
+        className="bg-gray-50 p-6 rounded-xl border border-gray-200"
+      >
+        <h2 id="upload-section-title" className="text-lg font-semibold text-gray-700 mb-4">
+          {t('dataPage.uploadTitle')}
+        </h2>
+
+        {feedback && (
+          <div
+            role={feedback.type === 'error' ? 'alert' : 'status'}
+            aria-live="polite"
+            className={`mb-4 px-4 py-3 rounded-lg text-sm font-medium border ${
+              feedback.type === 'error'
+                ? 'bg-red-50 text-red-800 border-red-200'
+                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+            }`}
+          >
+            {feedback.message}
+          </div>
+        )}
+
+        <form onSubmit={handleSalvarDados} className="flex flex-col md:flex-row gap-4 items-end">
           <div className="flex-1 w-full">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="repo-name" className="block text-sm font-medium text-gray-700 mb-1">
               {t('dataPage.repoNameLabel')}
             </label>
             <input
+              id="repo-name"
               type="text"
               value={nomeRepositorio}
               onChange={(e) => setNomeRepositorio(e.target.value)}
@@ -132,94 +175,119 @@ export default function Dados() {
           </div>
 
           <div className="flex-1 w-full">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="file-upload" className="block text-sm font-medium text-gray-700 mb-1">
               {t('dataPage.fileLabel')}
             </label>
             <input
               id="file-upload"
               type="file"
               accept=".csv, .xlsx"
-              onChange={(e) => setArquivo(e.target.files[0])}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white file:mr-4 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-sky-100 file:text-sky-1000 hover:file:bg-sky-1000"
+              onChange={(e) => setArquivo(e.target.files?.[0] || null)}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white file:mr-4 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-sky-100 file:text-sky-900 hover:file:bg-sky-200"
             />
           </div>
 
           <button
-            onClick={handleSalvarDados}
+            type="submit"
             disabled={!nomeRepositorio.trim() || !arquivo || carregando}
-            className="px-6 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-opacity-90 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+            aria-busy={carregando}
+            className="px-6 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-sky-900 disabled:bg-gray-300 disabled:text-gray-600 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
           >
-            <FileUp size={20} />
-            {carregando ? t('dataPage.processingButton') : t('dataPage.saveButton')}
+            <FileUp size={20} aria-hidden="true" />
+            <span>{carregando ? t('dataPage.processingButton') : t('dataPage.saveButton')}</span>
           </button>
-        </div>
-      </div>
+        </form>
+      </section>
 
       {/* Lista de Repositórios Salvos */}
-      <div>
-        <h2 className="text-lg font-semibold text-gray-700 mb-4">{t('dataPage.localReposTitle')}</h2>
+      <section aria-labelledby="local-repos-title">
+        <h2 id="local-repos-title" className="text-lg font-semibold text-gray-700 mb-4">
+          {t('dataPage.localReposTitle')}
+        </h2>
 
-        {!datasets ? (
-          <p className="text-gray-500">{t('dataPage.loadingList')}</p>
-        ) : datasets.length === 0 ? (
-          <div className="text-center py-10 bg-white border border-gray-200 rounded-xl border-dashed">
-            <FileSpreadsheet className="mx-auto h-12 w-12 text-gray-400 mb-3" />
-            <p className="text-gray-500">{t('dataPage.emptyState')}</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {datasets.map((dataset) => (
-              <div key={dataset.id} className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between">
-                <div>
-                  {editandoId === dataset.id ? (
-                    <input
-                      type="text"
-                      value={novoNome}
-                      onChange={(e) => setNovoNome(e.target.value)}
-                      onBlur={() => salvarNovoNome(dataset.id, dataset.nome)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') salvarNovoNome(dataset.id, dataset.nome);
-                        if (e.key === 'Escape') setEditandoId(null);
-                      }}
-                      autoFocus
-                      className="w-full font-bold text-gray-800 text-lg bg-transparent border-b-2 border-[#00b4d8] outline-none focus:ring-0 px-0 py-0"
-                    />
-                  ) : (
-                    <h3
-                      className="font-bold text-gray-800 text-lg truncate cursor-pointer hover:text-sky-800 transition-colors"
-                      title={t('dataPage.clickToRename')}
-                      onClick={() => {
-                        setEditandoId(dataset.id);
-                        setNovoNome(dataset.nome);
-                      }}
+        <div aria-live="polite">
+          {!datasets ? (
+            <p className="text-gray-500">{t('dataPage.loadingList')}</p>
+          ) : datasets.length === 0 ? (
+            <div className="text-center py-10 bg-white border border-gray-200 rounded-xl border-dashed">
+              <FileSpreadsheet className="mx-auto h-12 w-12 text-gray-400 mb-3" aria-hidden="true" />
+              <p className="text-gray-500">{t('dataPage.emptyState')}</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {datasets.map((dataset) => (
+                <div
+                  key={dataset.id}
+                  className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between"
+                >
+                  <div>
+                    {editandoId === dataset.id ? (
+                      <div>
+                        <label
+                          htmlFor={`rename-repo-${dataset.id}`}
+                          className="sr-only"
+                        >
+                          {t('dataPage.clickToRename')}
+                        </label>
+                        <input
+                          id={`rename-repo-${dataset.id}`}
+                          type="text"
+                          value={novoNome}
+                          onChange={(e) => setNovoNome(e.target.value)}
+                          onBlur={() => salvarNovoNome(dataset.id, dataset.nome)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              salvarNovoNome(dataset.id, dataset.nome);
+                            }
+                            if (e.key === 'Escape') setEditandoId(null);
+                          }}
+                          autoFocus
+                          className="w-full font-bold text-gray-800 text-lg bg-transparent border-b-2 border-[#00b4d8] outline-none focus:ring-0 px-0 py-0"
+                        />
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditandoId(dataset.id);
+                          setNovoNome(dataset.nome);
+                        }}
+                        title={t('dataPage.clickToRename')}
+                        aria-label={`${dataset.nome} — ${t('dataPage.clickToRename')}`}
+                        className="w-full text-left font-bold text-gray-800 text-lg truncate hover:text-sky-800 transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 rounded"
+                      >
+                        {dataset.nome}
+                      </button>
+                    )}
+
+                    <p className="text-sm text-gray-500 mt-1">
+                      {t('dataPage.recordsCount', { count: dataset.dados.length })}
+                    </p>
+                    <p className="text-xs text-gray-400 mt-1">
+                      {t('dataPage.createdAt', {
+                        date: new Date(dataset.dataCriacao).toLocaleDateString(i18n.language),
+                      })}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => deletarDataset(dataset.id, dataset.nome)}
+                      className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-red-400"
+                      title={t('dataPage.deleteRepoTitle')}
+                      aria-label={`${t('dataPage.deleteRepoTitle')}: ${dataset.nome}`}
                     >
-                      {dataset.nome}
-                    </h3>
-                  )}
-
-                  <p className="text-sm text-gray-500 mt-1">
-                    {t('dataPage.recordsCount', { count: dataset.dados.length })}
-                  </p>
-                  <p className="text-xs text-gray-400 mt-1">
-                    {t('dataPage.createdAt', {
-                      date: new Date(dataset.dataCriacao).toLocaleDateString(i18n.language)
-                    })}
-                  </p>
+                      <Trash2 size={20} aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
-                <div className="mt-4 flex justify-end">
-                  <button
-                    onClick={() => deletarDataset(dataset.id)}
-                    className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                    title={t('dataPage.deleteRepoTitle')}
-                  >
-                    <Trash2 size={20} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }
