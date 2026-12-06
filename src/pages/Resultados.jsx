@@ -10,12 +10,16 @@ import {
     RotateCcw, Cloud, UserGroup, Blocks, CheckCheck,
     Layers, GitMerge,
     Network,
-    PlusCircle
+    PlusCircle,
+    FileText,
+    Download
 } from 'lucide-react';
 import {
     ResponsiveContainer, Tooltip as RechartsTooltip,
     Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Legend
 } from 'recharts';
+
+import RelatorioPDF from './RelatorioPDF';
 
 const CORES_CATEGORIAS = ['#08273D', '#D62828', '#F4A261', '#4361EE', '#E76F51', '#52B788', '#9B2226', '#2EC4B6', '#7209B7', '#E9C46A', '#168AAD', '#6C757D'];
 const COR_PRIMARIA = '#08273D';
@@ -51,6 +55,95 @@ export default function Resultados() {
     const [filtroPostHocInteracao, setFiltroPostHocInteracao] = useState('significativas');
     const [filtrosGerais, setFiltrosGerais] = useState({});
 
+    const [statusExportacao, setStatusExportacao] = useState('');
+    const [datasetParaImprimir, setDatasetParaImprimir] = useState(null);
+
+    useEffect(() => {
+        if (!datasetParaImprimir) return;
+
+        const handleAfterPrint = () => {
+            setDatasetParaImprimir(null);
+        };
+
+        window.addEventListener('afterprint', handleAfterPrint);
+
+        // Aguarda um frame para garantir que os SVGs do Recharts foram montados
+        const timer = setTimeout(() => {
+            window.print();
+        }, 300);
+
+        return () => {
+            clearTimeout(timer);
+            window.removeEventListener('afterprint', handleAfterPrint);
+        };
+    }, [datasetParaImprimir]);
+
+    const exportarDatasetCompletoCSV = (dataset) => {
+        if (!dataset) return;
+
+        // Garante que aspas, quebras de linha e ponto-e-vírgula não quebrem o CSV
+        const escaparCelulaCSV = (valor) => {
+            const texto = String(valor ?? '');
+            return `"${texto.replace(/"/g, '""')}"`;
+        };
+
+        try {
+            // Separa o id do IndexedDB para não gerar conflito em uma futura importação
+            const { id, ...restoDoDataset } = dataset;
+
+            // Monta o objeto final com metadados de versão para validação futura
+            const payloadExportacao = {
+                _meta: {
+                    formato: 'climalens_json_csv',
+                    versao: 1,
+                    exportadoEm: new Date().toISOString(),
+                    idOriginal: id ?? null
+                },
+                ...restoDoDataset
+            };
+
+            // Converte cada chave do objeto em uma linha: "chave";"valor_em_json"
+            const linhas = [
+                'chave;valor_json',
+                ...Object.entries(payloadExportacao).map(
+                    ([chave, valor]) =>
+                        `${escaparCelulaCSV(chave)};${escaparCelulaCSV(JSON.stringify(valor))}`
+                )
+            ];
+
+            // Adiciona BOM UTF-8 para compatibilidade com acentos no Excel/sistemas
+            const BOM = '\uFEFF';
+            const blob = new Blob([BOM + linhas.join('\r\n')], {
+                type: 'text/csv;charset=utf-8;'
+            });
+
+            // Dispara o download do arquivo
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            const nomeSanitizado = (dataset.nome || 'repositorio')
+                .trim()
+                .replace(/[^\w\-À-ÿ]+/g, '_');
+
+            link.href = url;
+            link.download = `ClimaLens_${nomeSanitizado}_completo.csv`;
+
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            // Anuncia sucesso para leitores de tela (região aria-live)
+            setStatusExportacao(
+                t('resultsPage.exportCsvSuccess', { name: dataset.nome })
+            );
+        } catch (erro) {
+            console.error('Erro ao exportar CSV completo:', erro);
+            setStatusExportacao(
+                t('resultsPage.exportCsvError', { name: dataset.nome })
+            );
+        }
+    };
+
     // Reseta estados ao clicar no menu lateral principal da aplicação
     useEffect(() => {
         setDatasetAtivo(null);
@@ -63,6 +156,8 @@ export default function Resultados() {
         setFiltroParesInteracao('significativas');
         setFiltroPostHocInteracao('significativas');
         setFiltrosGerais({});
+        setStatusExportacao('');
+        setDatasetParaImprimir(null);
     }, [location.key]);
 
     // Fecha a gaveta do Alfa de Cronbach ao pressionar Escape
@@ -266,64 +361,105 @@ export default function Resultados() {
     // VISÃO DE SELEÇÃO DE REPOSITÓRIOS
     if (!datasetAtivo) {
         return (
-            <div className="space-y-8">
-                <h1 className="text-2xl font-bold flex items-center gap-2 text-slate-900" style={{ color: COR_PRIMARIA }}>
-                    <BarChart2 className="text-sky-800" aria-hidden="true" />
-                    <span>{t('resultsPage.pageTitle')}</span>
-                </h1>
-                <p className="text-sm text-slate-600">
-                    {t('resultsPage.selectRepoDescription')}
-                </p>
-                <div aria-live="polite">
-                    {!datasets ? (
-                        <p className="text-sm text-slate-500">{t('resultsPage.loading')}</p>
-                    ) : repositoriosProcessados.length === 0 ? (
-                        <div className="text-center py-10 bg-white border border-gray-200 rounded-xl border-dashed">
-                            <FileSpreadsheet className="mx-auto h-12 w-12 text-slate-400 mb-3" aria-hidden="true" />
-                            <p className="text-sm text-slate-500">{t('resultsPage.emptyRepos')}</p>
-                        </div>
-                    ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                            {repositoriosProcessados.map((dataset) => {
-                                const res = dataset.estadoProcessamento.resultadosGerais.demografia || {};
-                                const qtdSig = Object.values(res).filter(v => v.significativo).length;
-                                return (
-                                    <div
-                                        key={dataset.id}
-                                        className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-sky-400 transition-all group flex flex-col justify-between"
-                                    >
-                                        <div>
-                                            <h2 className="font-bold text-lg truncate group-hover:text-sky-800 text-slate-900" style={{ color: COR_PRIMARIA }}>
-                                                {dataset.nome}
-                                            </h2>
-                                            <p className="text-sm text-slate-500 mt-2">
-                                                {t('resultsPage.provenImpactCount', { count: qtdSig })}
-                                            </p>
+            <>
+                <div className="space-y-8 print:hidden">
+                    <h1 className="text-2xl font-bold flex items-center gap-2 text-slate-900" style={{ color: COR_PRIMARIA }}>
+                        <BarChart2 className="text-sky-800" aria-hidden="true" />
+                        <span>{t('resultsPage.pageTitle')}</span>
+                    </h1>
+                    <p className="text-sm text-slate-600">
+                        {t('resultsPage.selectRepoDescription')}
+                    </p>
+                    <div role="status" aria-live="polite" className="sr-only">
+                        {statusExportacao}
+                    </div>
+                    <div aria-live="polite">
+                        {!datasets ? (
+                            <p className="text-sm text-slate-500">{t('resultsPage.loading')}</p>
+                        ) : repositoriosProcessados.length === 0 ? (
+                            <div className="text-center py-10 bg-white border border-gray-200 rounded-xl border-dashed">
+                                <FileSpreadsheet className="mx-auto h-12 w-12 text-slate-400 mb-3" aria-hidden="true" />
+                                <p className="text-sm text-slate-500">{t('resultsPage.emptyRepos')}</p>
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {repositoriosProcessados.map((dataset) => {
+                                    const res = dataset.estadoProcessamento.resultadosGerais.demografia || {};
+                                    const qtdSig = Object.values(res).filter(v => v.significativo).length;
+                                    return (
+                                        <div
+                                            key={dataset.id}
+                                            className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-sky-400 transition-all group flex flex-col justify-between"
+                                        >
+                                            <div>
+                                                <h2 className="font-bold text-lg truncate group-hover:text-sky-800 text-slate-900" style={{ color: COR_PRIMARIA }}>
+                                                    {dataset.nome}
+                                                </h2>
+                                                <p className="text-sm text-slate-500 mt-2">
+                                                    {t('resultsPage.provenImpactCount', { count: qtdSig })}
+                                                </p>
+                                            </div>
+                                            <div className="mt-4 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setDatasetAtivo(dataset);
+                                                        setVariavelSelecionada(null);
+                                                        setParSelecionado(null);
+                                                        setModoVisao('microclimas');
+                                                        setFiltrosGerais({});
+                                                    }}
+                                                    aria-label={`${t('resultsPage.openPanels')}: ${dataset.nome}`}
+                                                    className="inline-flex items-center text-sm font-semibold text-sky-800 hover:text-sky-950 focus:outline-none focus:ring-2 focus:ring-sky-400 rounded"
+                                                >
+                                                    <span>{t('resultsPage.openPanels')}</span>
+                                                    <BarChart2 size={16} className="ml-1" aria-hidden="true" />
+                                                </button>
+
+                                                <div
+                                                    role="group"
+                                                    aria-label={t('resultsPage.exportActionsGroup', { name: dataset.nome })}
+                                                    className="flex items-center gap-1.5"
+                                                >
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setStatusExportacao(t('resultsPage.exportPdfStarted', { name: dataset.nome }));
+                                                            setDatasetParaImprimir(dataset);
+                                                        }}
+                                                        title={t('resultsPage.downloadPdfTitle')}
+                                                        aria-label={`${t('resultsPage.downloadPdfTitle')}: ${dataset.nome}`}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-gray-100 hover:bg-sky-50 hover:text-sky-800 border border-gray-200 hover:border-sky-300 rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
+                                                    >
+                                                        <FileText size={14} aria-hidden="true" />
+                                                        <span>{t('resultsPage.downloadPdf')}</span>
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => exportarDatasetCompletoCSV(dataset)}
+                                                        title={t('resultsPage.downloadCsvTitle')}
+                                                        aria-label={`${t('resultsPage.downloadCsvTitle')}: ${dataset.nome}`}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-gray-100 hover:bg-sky-50 hover:text-sky-800 border border-gray-200 hover:border-sky-300 rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
+                                                    >
+                                                        <Download size={14} aria-hidden="true" />
+                                                        <span>{t('resultsPage.downloadCsv')}</span>
+                                                    </button>
+                                                </div>
+                                            </div>
                                         </div>
-                                        <div className="mt-4 pt-3 border-t border-gray-100">
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setDatasetAtivo(dataset);
-                                                    setVariavelSelecionada(null);
-                                                    setParSelecionado(null);
-                                                    setModoVisao('microclimas');
-                                                    setFiltrosGerais({});
-                                                }}
-                                                aria-label={`${t('resultsPage.openPanels')}: ${dataset.nome}`}
-                                                className="inline-flex items-center text-sm font-semibold text-sky-800 hover:text-sky-950 focus:outline-none focus:ring-2 focus:ring-sky-400 rounded"
-                                            >
-                                                <span>{t('resultsPage.openPanels')}</span>
-                                                <BarChart2 size={16} className="ml-1" aria-hidden="true" />
-                                            </button>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
                 </div>
-            </div>
+                {datasetParaImprimir && (
+                    <div className="hidden print:block">
+                        <RelatorioPDF dataset={datasetParaImprimir} />
+                    </div>
+                )}
+            </>
         );
     }
 

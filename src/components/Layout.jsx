@@ -83,12 +83,12 @@ export default function Layout() {
   });
 
   return (
-    <div className="flex h-screen w-full bg-slate-50 font-sans text-slate-900 overflow-hidden">
+    <div className="flex h-screen w-full bg-slate-50 font-sans text-slate-900 overflow-hidden print:block print:h-auto print:overflow-visible print:bg-white">
       {/* Sidebar Retrátil */}
       <aside
         aria-label={t('layout.sidebarLabel', { defaultValue: 'Barra lateral de navegação' })}
         className={`${isExpanded ? 'w-64' : 'w-20'}
-        bg-white border-r border-slate-200 transition-all duration-300 ease-in-out flex flex-col z-20`}
+        bg-white border-r border-slate-200 transition-all duration-300 ease-in-out flex flex-col z-20 print:hidden`}
       >
         <div className="mx-auto block">
           <a
@@ -307,9 +307,9 @@ export default function Layout() {
       </aside>
 
       {/* Área de Conteúdo Principal */}
-      <main className="flex-1 overflow-y-auto">
-        <div className="p-6 md:p-8 h-full">
-          <div className="max-w-7xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-8 min-h-[calc(100vh-4rem)]">
+      <main className="flex-1 overflow-y-auto print:block print:h-auto print:overflow-visible">
+        <div className="p-6 md:p-8 h-full print:p-0 print:h-auto">
+          <div className="max-w-7xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-8 min-h-[calc(100vh-4rem)] print:max-w-none print:shadow-none print:border-0 print:rounded-none print:p-0 print:min-h-0">
             <Outlet />
           </div>
         </div>

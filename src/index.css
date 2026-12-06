@@ -3,3 +3,30 @@
 body {
   background-color: #f9fafb; /* Fundo cinza super claro e minimalista */
 }
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html,
+  body,
+  #root {
+    height: auto !important;
+    min-height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+}
+
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+}

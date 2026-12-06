@@ -52,10 +52,38 @@ export default function Dados() {
       Papa.parse(file, {
         header: true,
         skipEmptyLines: true,
+        // Remove o BOM UTF-8 do primeiro cabeçalho para garantir a leitura exata da chave
+        transformHeader: (header) => header.replace(/^\uFEFF/, '').trim(),
         complete: (results) => resolve(results.data),
         error: (error) => reject(error),
       });
     });
+  };
+
+  const extrairBackupClimaLens = (linhasCSV) => {
+    if (!Array.isArray(linhasCSV) || linhasCSV.length === 0) return null;
+
+    const primeiraLinha = linhasCSV[0];
+    if (!('chave' in primeiraLinha) || !('valor_json' in primeiraLinha)) {
+      return null;
+    }
+
+    const reconstruido = {};
+    for (const linha of linhasCSV) {
+      if (!linha.chave) continue;
+      reconstruido[linha.chave] = JSON.parse(linha.valor_json);
+    }
+
+    if (reconstruido._meta?.formato !== 'climalens_json_csv') {
+      return null;
+    }
+
+    const { _meta, id, ...dadosDoRepositorio } = reconstruido;
+    if (!Array.isArray(dadosDoRepositorio.dados)) {
+      throw new Error('Backup inválido: campo "dados" ausente ou corrompido.');
+    }
+
+    return dadosDoRepositorio;
   };
 
   const handleSalvarDados = async (e) => {
@@ -65,11 +93,16 @@ export default function Dados() {
     setFeedback(null);
 
     try {
-      let jsonDados = [];
       const extensao = arquivo.name.split('.').pop().toLowerCase();
+      let backupRestaurado = null;
+      let jsonDados = [];
 
       if (extensao === 'csv') {
-        jsonDados = await processarCSV(arquivo);
+        const linhasCSV = await processarCSV(arquivo);
+        backupRestaurado = extrairBackupClimaLens(linhasCSV);
+        if (!backupRestaurado) {
+          jsonDados = linhasCSV;
+        }
       } else if (extensao === 'xlsx') {
         jsonDados = await processarExcel(arquivo);
       } else {
@@ -78,19 +111,36 @@ export default function Dados() {
         return;
       }
 
-      // Salva no IndexedDB
-      await db.datasets.add({
-        nome: nomeRepositorio.trim(),
-        dados: jsonDados,
-        dataCriacao: new Date().toISOString(),
-      });
+      if (backupRestaurado) {
+        // Restaura o repositório completo (dados, limpeza, categorização e processamento)
+        await db.datasets.add({
+          ...backupRestaurado,
+          nome: nomeRepositorio.trim(),
+          dataCriacao: backupRestaurado.dataCriacao || new Date().toISOString(),
+        });
 
-      setFeedback({
-        type: 'success',
-        message: t('dataPage.saveSuccessAlert', {
-          defaultValue: 'Repositório salvo com sucesso.',
-        }),
-      });
+        setFeedback({
+          type: 'success',
+          message: t('dataPage.restoreBackupSuccessAlert', {
+            defaultValue:
+              'Backup completo restaurado com sucesso (limpeza, categorização e resultados incluídos).',
+          }),
+        });
+      } else {
+        // Fluxo padrão para planilhas comuns
+        await db.datasets.add({
+          nome: nomeRepositorio.trim(),
+          dados: jsonDados,
+          dataCriacao: new Date().toISOString(),
+        });
+
+        setFeedback({
+          type: 'success',
+          message: t('dataPage.saveSuccessAlert', {
+            defaultValue: 'Repositório salvo com sucesso.',
+          }),
+        });
+      }
 
       // Limpa os campos após salvar
       setNomeRepositorio('');
@@ -152,7 +202,7 @@ export default function Dados() {
             className={`mb-4 px-4 py-3 rounded-lg text-sm font-medium border ${
               feedback.type === 'error'
                 ? 'bg-red-50 text-red-800 border-red-200'
-                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                : 'bg-sky-50 text-sky-800 border-sky-200'
             }`}
           >
             {feedback.message}

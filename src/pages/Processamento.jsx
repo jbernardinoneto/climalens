@@ -351,7 +351,7 @@ export default function Processamento() {
           className={`px-4 py-3 rounded-lg text-sm font-medium border ${
             feedback.type === 'error'
               ? 'bg-red-50 text-red-800 border-red-200'
-              : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              : 'bg-sky-50 text-sky-800 border-sky-200'
           }`}
         >
           {feedback.message}
@@ -532,15 +532,7 @@ export default function Processamento() {
             </div>
 
             {/* BARRA DE BOTÕES ALINHADA */}
-            <div className="flex flex-wrap justify-center items-center gap-3 pt-4 border-t border-gray-100">
-              <button
-                type="button"
-                onClick={exportarResultados}
-                className="flex items-center gap-2 px-5 py-2.5 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
-              >
-                <Download size={18} aria-hidden="true" />
-                <span>{t('processingPage.exportButton')}</span>
-              </button>
+            <div className="flex flex-wrap justify-center items-center gap-3 pt-4 border-t border-gray-100">             
 
               <button
                 type="button"

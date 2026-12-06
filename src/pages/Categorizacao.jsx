@@ -8,8 +8,24 @@ import {
 } from 'lucide-react';
 
 const DIMENSOES_PADRAO = [
-  "Estrutura", "Responsabilidade", "Reconhecimento",
-  "Padrões", "Apoio", "Comprometimento"
+  //Dimensões do TRE-TO
+  "Comunicação",
+  "Estilo de chefia",
+  "Relacionamento Interpessoal",
+  "Desempenho e Qualidade",
+  "Ambiente e Condições de Trabalho",
+  "Imagem do Tribunal",
+  "Sentido de Realização",
+  "Política de Gestão de Pessoas e Benefícios",
+  "Carreira",
+  "Qualidade de Vida e Saúde" 
+  // Dimensões de Litwin & Stringer
+  //"Estrutura",
+  //"Responsabilidade",
+  //"Reconhecimento",
+  //"Padrões",
+  //"Apoio",
+  //"Comprometimento"
 ];
 
 export default function Categorizacao() {
@@ -245,7 +261,7 @@ export default function Categorizacao() {
         <div
           role="status"
           aria-live="polite"
-          className="px-4 py-3 rounded-lg text-sm font-medium bg-emerald-50 text-emerald-800 border border-emerald-200"
+          className="px-4 py-3 rounded-lg text-sm font-medium bg-sky-50 text-sky-800 border border-sky-200"
         >
           {feedback.message}
         </div>
@@ -292,13 +308,12 @@ export default function Categorizacao() {
                         if (val.startsWith('dim-')) handleMapeamento(coluna, 'dim', val.replace('dim-', ''));
                         else handleMapeamento(coluna, val);
                       }}
-                      className={`w-full p-2 border rounded-lg outline-none transition-colors focus:ring-2 focus:ring-sky-400 ${
-                        isDemo
+                      className={`w-full p-2 border rounded-lg outline-none transition-colors focus:ring-2 focus:ring-sky-400 ${isDemo
+                        ? 'bg-sky-100 border-sky-400 text-sky-800'
+                        : mapInfo.tipo === 'dim'
                           ? 'bg-sky-100 border-sky-400 text-sky-800'
-                          : mapInfo.tipo === 'dim'
-                            ? 'bg-sky-100 border-sky-400 text-sky-800'
-                            : 'bg-gray-50 border-gray-200 text-gray-700'
-                      }`}
+                          : 'bg-gray-50 border-gray-200 text-gray-700'
+                        }`}
                     >
                       <option value="" disabled>
                         {t('categorizationPage.selectClassificationPlaceholder')}
@@ -318,11 +333,10 @@ export default function Categorizacao() {
                       <button
                         type="button"
                         onClick={() => abrirModalAgrupamento(coluna)}
-                        aria-label={`${
-                          Object.keys(mapInfo.agrupamentos || {}).length > 0
-                            ? t('categorizationPage.editRulesButton')
-                            : t('categorizationPage.groupButton')
-                        }: ${coluna}`}
+                        aria-label={`${Object.keys(mapInfo.agrupamentos || {}).length > 0
+                          ? t('categorizationPage.editRulesButton')
+                          : t('categorizationPage.groupButton')
+                          }: ${coluna}`}
                         className="flex items-center justify-center gap-2 px-3 py-1.5 w-full bg-sky-100 hover:bg-sky-200 text-sky-900 rounded-lg text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
                       >
                         <Settings2 size={16} aria-hidden="true" />
