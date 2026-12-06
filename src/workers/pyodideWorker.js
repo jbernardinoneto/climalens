@@ -7,7 +7,35 @@ self.onmessage = async (event) => {
 
     if (tipo === 'INICIAR_ANALISE') {
         try {
-            const { dados, mapeamento } = payload;
+            const { dados, mapeamento, opcoes, estadoLimpeza } = payload;
+            const opcoesSeguras = opcoes || {
+                metodoMedia: 'respondente',
+                metodoPercentual: 'pomp'
+            };
+
+            const colunasAtivas = estadoLimpeza?.colunasAtivas || {};
+            const linhasAtivas = estadoLimpeza?.linhasAtivas || {};
+
+            // Filtra linhas descartadas e remove colunas descartadas antes de enviar ao Python
+            const dadosFiltrados = (dados || [])
+                .filter((_, index) => linhasAtivas[index] !== false)
+                .map((linha) => {
+                    const novaLinha = {};
+                    for (const [col, valor] of Object.entries(linha)) {
+                        if (colunasAtivas[col] !== false) {
+                            novaLinha[col] = valor;
+                        }
+                    }
+                    return novaLinha;
+                });
+
+            // Remove do mapeamento qualquer coluna que esteja desmarcada na limpeza
+            const mapeamentoFiltrado = {};
+            for (const [col, info] of Object.entries(mapeamento || {})) {
+                if (colunasAtivas[col] !== false) {
+                    mapeamentoFiltrado[col] = info;
+                }
+            }
 
             if (!motorPyodide) {
                 self.postMessage({ type: 'STATUS', mensagem: 'Iniciando ambiente analítico...', progresso: 10 });
@@ -18,8 +46,9 @@ self.onmessage = async (event) => {
 
             self.postMessage({ type: 'STATUS', mensagem: 'Passo 1/3: Validando escalas e matrizes de distância...', progresso: 50 });
 
-            motorPyodide.globals.set("dados_js", dados);
-            motorPyodide.globals.set("mapeamento_js", mapeamento);
+            motorPyodide.globals.set("dados_js", dadosFiltrados);
+            motorPyodide.globals.set("mapeamento_js", mapeamentoFiltrado);
+            motorPyodide.globals.set("opcoes_js", opcoesSeguras);
 
             const scriptPython = `
 import pandas as pd
@@ -489,6 +518,11 @@ def executar_etapa3_interacoes(df_base, Y_base, D_base, cols_dim, cols_demo, min
 # ==============================================================================
 dados_raw = dados_js.to_py()
 map_dict = mapeamento_js.to_py()
+opcoes_dict = opcoes_js.to_py() if 'opcoes_js' in globals() else {}
+
+metodo_media = opcoes_dict.get('metodoMedia', 'respondente')         # 'respondente' | 'itens_dimensao'
+metodo_percentual = opcoes_dict.get('metodoPercentual', 'pomp')      # 'pomp' | 'proporcional'
+
 df = pd.DataFrame(dados_raw)
 
 total_populacao_bruta = len(df)
@@ -496,6 +530,8 @@ colunas_demo = []
 dim_map = {}
 
 for col, info in map_dict.items():
+    if col not in df.columns:
+        continue
     if info['tipo'] == 'demo':
         colunas_demo.append(col)
         df[col] = df[col].replace(r'^\\s*$', np.nan, regex=True)
@@ -549,40 +585,91 @@ for dim_nome, cols in dim_map.items():
 if novas_colunas_dim:
     df = pd.concat([df, pd.DataFrame(novas_colunas_dim, index=df.index)], axis=1)
 
-def para_pomp(media):
+def calcular_percentual(media, metodo="pomp"):
     if media is None or media <= 0:
         return 0.0
+    if metodo == "proporcional":
+        return round(max(0.0, min(100.0, (media / 6.0) * 100.0)), 1)
     return round(max(0.0, min(100.0, ((media - 1.0) / 5.0) * 100.0)), 1)
 
-# 1.2 Panorama Geral do Clima e Matriz de Perfis (Método Descritivo Parcial / Pairwise)
+# 1.2 Panorama Geral do Clima e Matriz de Perfis (Suporte a Respondente vs. Pool de Itens)
 df_geral = df.dropna(subset=colunas_dim_agrupadas, how='all').reset_index(drop=True)
 n_samples_geral = len(df_geral)
 
-if n_samples_geral > 0 and len(colunas_dim_agrupadas) > 0:
-    mat_geral_dim = df_geral[colunas_dim_agrupadas].to_numpy(dtype=float)
-    n_val_ind = np.sum(~np.isnan(mat_geral_dim), axis=1)
-    soma_ind = np.nansum(mat_geral_dim, axis=1)
-    escore_individual_geral = np.where(n_val_ind > 0, soma_ind / np.maximum(n_val_ind, 1), np.nan)
-    valid_ind = escore_individual_geral[~np.isnan(escore_individual_geral)]
-    media_global = float(round(np.mean(valid_ind), 2)) if len(valid_ind) > 0 else 0.0
-    dp_global = float(round(np.std(valid_ind, ddof=1), 2)) if len(valid_ind) > 1 else 0.0
-else:
-    media_global = 0.0
-    dp_global = 0.0
-
 estatisticas_dimensoes = {}
+pesos_por_dim = {}
+somas_por_dim = {}
+ss_por_dim = {}
+
 for dim in colunas_dim_agrupadas:
-    arr_dim = df_geral[dim].to_numpy(dtype=float)
-    serie_dim = arr_dim[~np.isnan(arr_dim)]
-    n_dim = int(len(serie_dim))
-    m_dim = float(round(np.mean(serie_dim), 2)) if n_dim > 0 else 0.0
-    dp_dim = float(round(np.std(serie_dim, ddof=1), 2)) if n_dim > 1 else 0.0
-    estatisticas_dimensoes[dim] = {
-        "media": m_dim,
-        "dp": dp_dim,
-        "n_validos": n_dim,
-        "percentual": para_pomp(m_dim)
-    }
+    cols_itens_dim = dim_map[dim]
+    if n_samples_geral > 0 and len(cols_itens_dim) > 0:
+        mat_itens_geral = df_geral[cols_itens_dim].to_numpy(dtype=float)
+        pesos_por_dim[dim] = np.sum(~np.isnan(mat_itens_geral), axis=1).astype(int)
+        somas_por_dim[dim] = np.nansum(mat_itens_geral, axis=1)
+        ss_por_dim[dim] = np.nansum(mat_itens_geral ** 2, axis=1)
+    else:
+        pesos_por_dim[dim] = np.zeros(n_samples_geral, dtype=int)
+        somas_por_dim[dim] = np.zeros(n_samples_geral, dtype=float)
+        ss_por_dim[dim] = np.zeros(n_samples_geral, dtype=float)
+
+if metodo_media == "itens_dimensao":
+    # 1b) MÉDIA POR DIMENSÃO (PONDERADA PELO N DE PERGUNTAS RESPONDIDAS)
+    for dim in colunas_dim_agrupadas:
+        cols_itens_dim = dim_map[dim]
+        mat_itens_geral = df_geral[cols_itens_dim].to_numpy(dtype=float) if n_samples_geral > 0 else np.array([])
+        respostas_validas = mat_itens_geral[~np.isnan(mat_itens_geral)]
+
+        arr_dim_resp = df_geral[dim].to_numpy(dtype=float) if n_samples_geral > 0 else np.array([])
+        n_resp_dim = int(np.sum(~np.isnan(arr_dim_resp)))
+        n_respostas_itens = int(len(respostas_validas))
+
+        m_dim = float(round(np.mean(respostas_validas), 2)) if n_respostas_itens > 0 else 0.0
+        dp_dim = float(round(np.std(respostas_validas, ddof=1), 2)) if n_respostas_itens > 1 else 0.0
+
+        estatisticas_dimensoes[dim] = {
+            "media": m_dim,
+            "dp": dp_dim,
+            "n_validos": n_resp_dim,
+            "n_respostas_itens": n_respostas_itens,
+            "percentual": calcular_percentual(m_dim, metodo_percentual)
+        }
+
+    if n_samples_geral > 0 and len(todas_colunas_questoes) > 0:
+        mat_todos_itens = df_geral[todas_colunas_questoes].to_numpy(dtype=float)
+        todas_respostas_validas = mat_todos_itens[~np.isnan(mat_todos_itens)]
+        media_global = float(round(np.mean(todas_respostas_validas), 2)) if len(todas_respostas_validas) > 0 else 0.0
+        dp_global = float(round(np.std(todas_respostas_validas, ddof=1), 2)) if len(todas_respostas_validas) > 1 else 0.0
+    else:
+        media_global = 0.0
+        dp_global = 0.0
+
+else:
+    # 1a) MÉDIA POR RESPONDENTE (PADRÃO ATUAL)
+    if n_samples_geral > 0 and len(colunas_dim_agrupadas) > 0:
+        mat_geral_dim = df_geral[colunas_dim_agrupadas].to_numpy(dtype=float)
+        n_val_ind = np.sum(~np.isnan(mat_geral_dim), axis=1)
+        soma_ind = np.nansum(mat_geral_dim, axis=1)
+        escore_individual_geral = np.where(n_val_ind > 0, soma_ind / np.maximum(n_val_ind, 1), np.nan)
+        valid_ind = escore_individual_geral[~np.isnan(escore_individual_geral)]
+        media_global = float(round(np.mean(valid_ind), 2)) if len(valid_ind) > 0 else 0.0
+        dp_global = float(round(np.std(valid_ind, ddof=1), 2)) if len(valid_ind) > 1 else 0.0
+    else:
+        media_global = 0.0
+        dp_global = 0.0
+
+    for dim in colunas_dim_agrupadas:
+        arr_dim = df_geral[dim].to_numpy(dtype=float) if n_samples_geral > 0 else np.array([])
+        serie_dim = arr_dim[~np.isnan(arr_dim)]
+        n_dim = int(len(serie_dim))
+        m_dim = float(round(np.mean(serie_dim), 2)) if n_dim > 0 else 0.0
+        dp_dim = float(round(np.std(serie_dim, ddof=1), 2)) if n_dim > 1 else 0.0
+        estatisticas_dimensoes[dim] = {
+            "media": m_dim,
+            "dp": dp_dim,
+            "n_validos": n_dim,
+            "percentual": calcular_percentual(m_dim, metodo_percentual)
+        }
 
 df_perfis = pd.DataFrame(index=df_geral.index)
 opcoes_filtros = {}
@@ -600,13 +687,18 @@ for col in colunas_demo:
 
 for dim in colunas_dim_agrupadas:
     df_perfis[dim] = df_geral[dim].apply(
-        lambda v: round(float(v), 2) if (pd.notna(v) and not eh_nao_finito(v)) else None
+        lambda v: round(float(v), 4) if (pd.notna(v) and not eh_nao_finito(v)) else None
     )
 
-perfis_respondentes = [
-    {k: (None if eh_nao_finito(v) else v) for k, v in row.items()}
-    for row in df_perfis.to_dict(orient='records')
-]
+registros_base = df_perfis.to_dict(orient='records')
+perfis_respondentes = []
+for idx_r, row in enumerate(registros_base):
+    limpo = {k: (None if eh_nao_finito(v) else v) for k, v in row.items()}
+    # Metadados compactos para recálculo exato nos filtros cruzados do front-end
+    limpo["_pesos"] = {dim: int(pesos_por_dim[dim][idx_r]) for dim in colunas_dim_agrupadas}
+    limpo["_somas"] = {dim: round(float(somas_por_dim[dim][idx_r]), 4) for dim in colunas_dim_agrupadas}
+    limpo["_ss"] = {dim: round(float(ss_por_dim[dim][idx_r]), 4) for dim in colunas_dim_agrupadas}
+    perfis_respondentes.append(limpo)
 
 # 1.3 Filtro Estrito para Análise Multivariada (PERMANOVA exige vetor completo)
 df = df.dropna(subset=colunas_dim_agrupadas).reset_index(drop=True)
@@ -863,6 +955,10 @@ resultado = {
     "total_populacao": int(n_samples),
     "total_populacao_geral": int(n_samples_geral),
     "total_bruto": int(total_populacao_bruta),
+    "opcoes_calculo": {
+        "metodoMedia": metodo_media,
+        "metodoPercentual": metodo_percentual
+    },
     "demografia": resultados_demo,
     "modelo_aditivo": modelo_aditivo,
     "interacoes_2a2": interacoes_2a2,
@@ -873,7 +969,7 @@ resultado = {
     "panorama_geral": {
         "media_global": media_global,
         "dp_global": dp_global,
-        "percentual_global": para_pomp(media_global),
+        "percentual_global": calcular_percentual(media_global, metodo_percentual),
         "estatisticas_dimensoes": estatisticas_dimensoes,
         "opcoes_filtros": opcoes_filtros
     },

@@ -21,8 +21,8 @@ export default function Limpeza() {
     let estadoLins = {};
 
     if (dataset.estadoLimpeza) {
-      estadoCols = dataset.estadoLimpeza.colunasAtivas;
-      estadoLins = dataset.estadoLimpeza.linhasAtivas;
+      estadoCols = { ...dataset.estadoLimpeza.colunasAtivas };
+      estadoLins = { ...dataset.estadoLimpeza.linhasAtivas };
     } else {
       // Se for a primeira vez, marca tudo como ativo
       colunas.forEach(col => estadoCols[col] = true);
@@ -45,9 +45,29 @@ export default function Limpeza() {
   const salvarLimpeza = async () => {
     setSalvando(true);
     try {
-      await db.datasets.update(datasetAtivo.id, {
+      const atualizacao = {
         estadoLimpeza: { colunasAtivas, linhasAtivas }
-      });
+      };
+
+      // Se o dataset já possui mapeamento salvo, remove dele as colunas desmarcadas
+      if (datasetAtivo.mapeamento) {
+        const mapeamentoAtualizado = {};
+        for (const [col, info] of Object.entries(datasetAtivo.mapeamento)) {
+          if (colunasAtivas[col] !== false) {
+            mapeamentoAtualizado[col] = info;
+          }
+        }
+        atualizacao.mapeamento = mapeamentoAtualizado;
+      }
+
+      await db.datasets.update(datasetAtivo.id, atualizacao);
+
+      // Atualiza o estado local para manter consistência caso salve novamente
+      setDatasetAtivo(prev => ({
+        ...prev,
+        ...atualizacao
+      }));
+
       alert(t('cleanPage.saveSuccessAlert'));
     } catch (error) {
       console.error("Erro ao salvar:", error);

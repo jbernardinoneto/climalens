@@ -22,9 +22,18 @@ import {
 
 const CORES_CATEGORIAS = ['#08273D', '#D62828', '#F4A261', '#4361EE', '#E76F51', '#52B788', '#9B2226', '#2EC4B6', '#7209B7', '#E9C46A', '#168AAD', '#6C757D'];
 const COR_PRIMARIA = '#08273D';
+
 const calcularPOMP = (media) => {
     if (!media || media <= 0) return 0;
     return Math.max(0, Math.min(100, ((media - 1) / 5) * 100));
+};
+
+const calcularPercentualClima = (media, metodo = 'pomp') => {
+    if (!media || media <= 0) return 0;
+    if (metodo === 'proporcional') {
+        return Math.max(0, Math.min(100, (media / 6) * 100));
+    }
+    return calcularPOMP(media);
 };
 
 export default function Resultados() {
@@ -64,6 +73,11 @@ export default function Resultados() {
     const modeloAditivo = resultados?.modelo_aditivo || null;
     const interacoes2a2 = resultados?.interacoes_2a2 || [];
 
+    // Opções de cálculo do Clima Geral (com fallback seguro para repositórios antigos)
+    const opcoesCalculo = resultados?.opcoes_calculo || datasetAtivo?.estadoProcessamento?.opcoesCalculo || {};
+    const metodoMediaGeral = opcoesCalculo.metodoMedia || 'respondente';
+    const metodoPercentualGeral = opcoesCalculo.metodoPercentual || 'pomp';
+
     // Cálculos dinâmicos para o Palco 2 (Visão Geral com Filtros Cruzados)
     const dadosVisaoGeral = useMemo(() => {
         if (!resultados) return null;
@@ -73,6 +87,20 @@ export default function Resultados() {
         const totalBaseGeral = resultados.total_populacao_geral ?? resultados.total_populacao;
         const mediasRefGeral = resultados.media_geral_clima || mediaGeral;
 
+        // Se não há filtro ativo e já temos o panorama_geral pré-calculado pelo Python, usamos os valores exatos do motor
+        if (!temFiltro && panoramaGeral?.estatisticas_dimensoes) {
+            return {
+                n: totalBaseGeral,
+                total: totalBaseGeral,
+                temFiltro: false,
+                mediaGlobal: Number((panoramaGeral.media_global ?? 0).toFixed(2)),
+                percentualGlobal: Number((panoramaGeral.percentual_global ?? 0).toFixed(1)),
+                diferencaPerc: 0,
+                statsDim: panoramaGeral.estatisticas_dimensoes,
+                mediasRefGeral
+            };
+        }
+
         if (perfisRespondentes.length > 0) {
             const filtrados = perfisRespondentes.filter(resp =>
                 filtrosAtivos.every(([col, val]) => resp[col] === val)
@@ -80,51 +108,112 @@ export default function Resultados() {
 
             const nFiltrado = filtrados.length;
             const statsDim = {};
-            const mediasIndividuaisValidas = [];
+            let mediaGlobalFiltrada = 0;
 
-            dimensoes.forEach(dim => {
-                const valoresValidos = filtrados
-                    .map(r => r[dim])
-                    .filter(v => v !== null && v !== undefined && !Number.isNaN(Number(v)))
-                    .map(Number);
+            if (metodoMediaGeral === 'itens_dimensao') {
+                // 1b) Recálculo ponderado pelo volume de perguntas respondidas na dimensão
+                let somaTotalGlobal = 0;
+                let pesoTotalGlobal = 0;
 
-                const nDim = valoresValidos.length;
-                if (nDim > 0) {
-                    const media = valoresValidos.reduce((a, b) => a + b, 0) / nDim;
-                    const variancia = nDim > 1
-                        ? valoresValidos.reduce((acc, val) => acc + Math.pow(val - media, 2), 0) / (nDim - 1)
-                        : 0;
-                    statsDim[dim] = {
-                        media: Number(media.toFixed(2)),
-                        dp: Number(Math.sqrt(variancia).toFixed(2)),
-                        n_validos: nDim,
-                        percentual: Number(calcularPOMP(media).toFixed(1))
-                    };
-                } else {
-                    statsDim[dim] = { media: 0, dp: 0, n_validos: 0, percentual: 0 };
-                }
-            });
+                dimensoes.forEach(dim => {
+                    let somaDim = 0;
+                    let ssDim = 0;
+                    let pesoDim = 0;
+                    let nRespValidosDim = 0;
 
-            filtrados.forEach(r => {
-                const notasValidasResp = dimensoes
-                    .map(d => r[d])
-                    .filter(v => v !== null && v !== undefined && !Number.isNaN(Number(v)))
-                    .map(Number);
+                    filtrados.forEach(r => {
+                        const nota = r[dim];
+                        if (nota !== null && nota !== undefined && !Number.isNaN(Number(nota))) {
+                            const peso = r._pesos?.[dim] ?? 1;
+                            const soma = r._somas?.[dim] ?? (Number(nota) * peso);
+                            const ss = r._ss?.[dim] ?? (Math.pow(Number(nota), 2) * peso);
 
-                if (notasValidasResp.length > 0) {
-                    const mediaResp = notasValidasResp.reduce((a, b) => a + b, 0) / notasValidasResp.length;
-                    mediasIndividuaisValidas.push(mediaResp);
-                }
-            });
+                            if (peso > 0) {
+                                somaDim += soma;
+                                ssDim += ss;
+                                pesoDim += peso;
+                                nRespValidosDim += 1;
+                            }
+                        }
+                    });
 
-            const mediaGlobalFiltrada = mediasIndividuaisValidas.length > 0
-                ? Number((mediasIndividuaisValidas.reduce((a, b) => a + b, 0) / mediasIndividuaisValidas.length).toFixed(2))
+                    somaTotalGlobal += somaDim;
+                    pesoTotalGlobal += pesoDim;
+
+                    if (pesoDim > 0) {
+                        const media = somaDim / pesoDim;
+                        const variancia = pesoDim > 1
+                            ? Math.max(0, (ssDim - (Math.pow(somaDim, 2) / pesoDim)) / (pesoDim - 1))
+                            : 0;
+                        statsDim[dim] = {
+                            media: Number(media.toFixed(2)),
+                            dp: Number(Math.sqrt(variancia).toFixed(2)),
+                            n_validos: nRespValidosDim,
+                            n_respostas_itens: pesoDim,
+                            percentual: Number(calcularPercentualClima(media, metodoPercentualGeral).toFixed(1))
+                        };
+                    } else {
+                        statsDim[dim] = { media: 0, dp: 0, n_validos: 0, n_respostas_itens: 0, percentual: 0 };
+                    }
+                });
+
+                mediaGlobalFiltrada = pesoTotalGlobal > 0
+                    ? Number((somaTotalGlobal / pesoTotalGlobal).toFixed(2))
+                    : 0;
+
+            } else {
+                // 1a) Recálculo padrão por respondente (peso igual por pessoa)
+                const mediasIndividuaisValidas = [];
+
+                dimensoes.forEach(dim => {
+                    const valoresValidos = filtrados
+                        .map(r => r[dim])
+                        .filter(v => v !== null && v !== undefined && !Number.isNaN(Number(v)))
+                        .map(Number);
+
+                    const nDim = valoresValidos.length;
+                    if (nDim > 0) {
+                        const media = valoresValidos.reduce((a, b) => a + b, 0) / nDim;
+                        const variancia = nDim > 1
+                            ? valoresValidos.reduce((acc, val) => acc + Math.pow(val - media, 2), 0) / (nDim - 1)
+                            : 0;
+                        statsDim[dim] = {
+                            media: Number(media.toFixed(2)),
+                            dp: Number(Math.sqrt(variancia).toFixed(2)),
+                            n_validos: nDim,
+                            percentual: Number(calcularPercentualClima(media, metodoPercentualGeral).toFixed(1))
+                        };
+                    } else {
+                        statsDim[dim] = { media: 0, dp: 0, n_validos: 0, percentual: 0 };
+                    }
+                });
+
+                filtrados.forEach(r => {
+                    const notasValidasResp = dimensoes
+                        .map(d => r[d])
+                        .filter(v => v !== null && v !== undefined && !Number.isNaN(Number(v)))
+                        .map(Number);
+
+                    if (notasValidasResp.length > 0) {
+                        const mediaResp = notasValidasResp.reduce((a, b) => a + b, 0) / notasValidasResp.length;
+                        mediasIndividuaisValidas.push(mediaResp);
+                    }
+                });
+
+                mediaGlobalFiltrada = mediasIndividuaisValidas.length > 0
+                    ? Number((mediasIndividuaisValidas.reduce((a, b) => a + b, 0) / mediasIndividuaisValidas.length).toFixed(2))
+                    : 0;
+            }
+
+            const percGlobalFiltrado = mediaGlobalFiltrada > 0
+                ? Number(calcularPercentualClima(mediaGlobalFiltrada, metodoPercentualGeral).toFixed(1))
                 : 0;
-            const percGlobalFiltrado = mediasIndividuaisValidas.length > 0
-                ? Number(calcularPOMP(mediaGlobalFiltrada).toFixed(1))
-                : 0;
+
             const percBase = panoramaGeral?.percentual_global ?? Number(
-                calcularPOMP(Object.values(mediasRefGeral).reduce((a, b) => a + b, 0) / (dimensoes.length || 1)).toFixed(1)
+                calcularPercentualClima(
+                    Object.values(mediasRefGeral).reduce((a, b) => a + b, 0) / (dimensoes.length || 1),
+                    metodoPercentualGeral
+                ).toFixed(1)
             );
 
             return {
@@ -142,7 +231,12 @@ export default function Resultados() {
         const statsFallback = {};
         dimensoes.forEach(dim => {
             const m = mediasRefGeral[dim] || 0;
-            statsFallback[dim] = { media: m, dp: 0, n_validos: totalBaseGeral, percentual: Number(calcularPOMP(m).toFixed(1)) };
+            statsFallback[dim] = {
+                media: m,
+                dp: 0,
+                n_validos: totalBaseGeral,
+                percentual: Number(calcularPercentualClima(m, metodoPercentualGeral).toFixed(1))
+            };
         });
         const mGlobal = dimensoes.length > 0 ? Object.values(mediasRefGeral).reduce((a, b) => a + b, 0) / dimensoes.length : 0;
 
@@ -151,12 +245,12 @@ export default function Resultados() {
             total: totalBaseGeral,
             temFiltro: false,
             mediaGlobal: Number(mGlobal.toFixed(2)),
-            percentualGlobal: Number(calcularPOMP(mGlobal).toFixed(1)),
+            percentualGlobal: Number(calcularPercentualClima(mGlobal, metodoPercentualGeral).toFixed(1)),
             diferencaPerc: 0,
             statsDim: statsFallback,
             mediasRefGeral
         };
-    }, [resultados, filtrosGerais, perfisRespondentes, dimensoes, mediaGeral, panoramaGeral]);
+    }, [resultados, filtrosGerais, perfisRespondentes, dimensoes, mediaGeral, panoramaGeral, metodoMediaGeral, metodoPercentualGeral]);
 
     // VISÃO DE SELEÇÃO DE REPOSITÓRIOS
     if (!datasetAtivo) {
@@ -286,7 +380,7 @@ export default function Resultados() {
         return val.toFixed(3).replace('.', ',');
     };
 
-    const CustomTooltip = ({ active, payload, label }) => {
+    const CustomTooltip = ({ active, payload, label, metodoPerc = 'pomp' }) => {
         if (active && payload && payload.length) {
             return (
                 <div className="bg-white p-3 border border-gray-200 rounded-lg shadow-lg min-w-[170px]">
@@ -295,7 +389,7 @@ export default function Resultados() {
                         {payload.map((entry, index) => {
                             const valorReal = entry.payload[`${entry.dataKey}_real`];
                             const valorBase = valorReal !== undefined ? valorReal : Math.cbrt(entry.value);
-                            const percentual = calcularPOMP(valorBase).toFixed(1).replace('.', ',');
+                            const percentual = calcularPercentualClima(valorBase, metodoPerc).toFixed(1).replace('.', ',');
                             const notaFormatada = Number(valorBase).toFixed(2).replace('.', ',');
 
                             return (
@@ -429,13 +523,28 @@ export default function Resultados() {
             </div>
 
             {/* TÍTULO DINÂMICO DA VISÃO ATIVA */}
-            <div className="px-1">
-                <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-                    {titulosVisao[modoVisao]?.titulo}
-                </h2>
-                <p className="text-sm text-slate-500 mt-0.5">
-                    {titulosVisao[modoVisao]?.subtitulo}
-                </p>
+            <div className="px-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                    <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+                        {titulosVisao[modoVisao]?.titulo}
+                    </h2>
+                    <p className="text-sm text-slate-500 mt-0.5">
+                        {titulosVisao[modoVisao]?.subtitulo}
+                    </p>
+                </div>
+
+                {/* Indicador do método ativo quando na aba Geral */}
+                {modoVisao === 'geral' && (
+                    <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 self-start sm:self-center">
+                        <span>
+                            <strong>Médias:</strong> {metodoMediaGeral === 'itens_dimensao' ? 'Por dimensão (ponderada)' : 'Por respondente'}
+                        </span>
+                        <span className="text-slate-300">•</span>
+                        <span>
+                            <strong>Escala %:</strong> {metodoPercentualGeral === 'proporcional' ? 'Direta 1–6 (Sem POMP)' : 'POMP'}
+                        </span>
+                    </div>
+                )}
             </div>
 
             {/* ===================================================================== */}
@@ -675,7 +784,7 @@ export default function Resultados() {
                                                     tickFormatter={(val) => `${calcularPOMP(Math.cbrt(val)).toFixed(0)}%`}
                                                     tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 500 }}
                                                 />
-                                                <RechartsTooltip content={<CustomTooltip />} />
+                                                <RechartsTooltip content={<CustomTooltip metodoPerc="pomp" />} />
                                                 <Legend wrapperStyle={{ paddingTop: '14px', fontSize: '12px' }} />
 
                                                 <Radar name={t('resultsPage.generalMeanLabel')} dataKey="Média Geral" stroke="#64748b" fill="none" strokeDasharray="4 4" strokeWidth={2} />
@@ -820,10 +929,8 @@ export default function Resultados() {
 
                             </div>
                         )}
-                        
+
                     </div>
-                    
-                    
                 )
             )}
 
@@ -948,10 +1055,10 @@ export default function Resultados() {
                                                 angle={30}
                                                 domain={[1, 216]}
                                                 ticks={ticksEscalaGeometrica}
-                                                tickFormatter={(val) => `${calcularPOMP(Math.cbrt(val)).toFixed(0)}%`}
+                                                tickFormatter={(val) => `${calcularPercentualClima(Math.cbrt(val), metodoPercentualGeral).toFixed(0)}%`}
                                                 tick={{ fill: '#94a3b8', fontSize: 10 }}
                                             />
-                                            <RechartsTooltip content={<CustomTooltip />} />
+                                            <RechartsTooltip content={<CustomTooltip metodoPerc={metodoPercentualGeral} />} />
                                             <Legend wrapperStyle={{ paddingTop: '12px', fontSize: '12px' }} />
 
                                             {dadosVisaoGeral.temFiltro && (
@@ -1438,7 +1545,7 @@ export default function Resultados() {
                                                         tickFormatter={(val) => `${calcularPOMP(Math.cbrt(val)).toFixed(0)}%`}
                                                         tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 500 }}
                                                     />
-                                                    <RechartsTooltip content={<CustomTooltip />} />
+                                                    <RechartsTooltip content={<CustomTooltip metodoPerc="pomp" />} />
                                                     <Legend wrapperStyle={{ paddingTop: '14px', fontSize: '12px' }} />
 
                                                     <Radar name={t('resultsPage.generalMeanLabel')} dataKey="Média Geral" stroke="#64748b" fill="none" strokeDasharray="4 4" strokeWidth={2} />
