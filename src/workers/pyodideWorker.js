@@ -7,8 +7,8 @@ let motorPyodide = null;
 let promessaInicializacao = null;
 
 /**
- * Script Python embarcado via String.raw para preservar expressões regulares
- * sem interferência de escape do JavaScript.
+ * Motor Estatístico Consolidado (v3.1.0) embarcado via String.raw
+ * para preservar expressões regulares sem interferência de escape do JavaScript.
  */
 const SCRIPT_MOTOR_ESTATISTICO = String.raw`
 import gc
@@ -35,34 +35,36 @@ warnings.filterwarnings("ignore")
 
 ESTADO_SESSAO = {}
 
-# Dicionário semântico para identificar textos não aplicáveis (desconsiderados -> NaN)
-# e ordenar escalas textuais puras de 4, 5, 6, 7+ pontos (-100 a +100)
-ANCORAS_POLARIDADE = [
-    # Respostas fora da escala -> serão auditadas e imediatamente convertidas em NaN
-    (r"^(nao se aplica|n\s*/\s*a|nsa|nao aplicavel|sem aplicacao)$", "NA_ESTRUTURAL"),
-    (r"^(nao sei|ns|ns\s*/\s*nr|sem opiniao|nao conheco|desconheco|nao tenho opiniao|nao sei avaliar)$", "NAO_SEI"),
-    (r"^(prefiro nao responder|prefiro nao informar|prefiro nao opinar|recusa)$", "PREFIRO_NAO_RESP"),
+REGEX_NUMERO_PURO = re.compile(r"^[+-]?\d+(?:[.,]\d+)?$")
+REGEX_NUMERO_COM_ROTULO = re.compile(r"^([+-]?\d+(?:[.,]\d+)?)\s*[-–—.:)]\s*\S+.*$")
 
-    # Extremo negativo (-100)
-    (r"(discordo totalmente|discordo plenamente|totalmente insatisfeito|muito insatisfeito|pessimo|nunca|jamais)", -100),
-    # Forte negativo (-70)
-    (r"(discordo muito|fortemente em desacordo|bastante insatisfeito|raramente|quase nunca)", -70),
-    # Negativo intermediário padrão (-50)
-    (r"^(discordo|insatisfeito|ruim|desfavoravel|pouco frequente)$", -50),
-    # Leve negativo (-25) -> típico de escalas de 6 ou 7 pontos
-    (r"(discordo parcialmente|discordo um pouco|discordo pouco|tendo a discordar|levemente insatisfeito|parcialmente insatisfeito)", -25),
+# Expressões de ausência/desconsideração (aceitam prefixo numérico opcional, ex.: "0 - Não se aplica")
+PADROES_DESCONSIDERADOS = [
+    (
+        re.compile(r"^(?:[+-]?\d+\s*[-–—.:)]\s*)?(nao se aplica|n\s*/\s*a|nsa|nao aplicavel|sem aplicacao)$"),
+        "NA_ESTRUTURAL",
+    ),
+    (
+        re.compile(r"^(?:[+-]?\d+\s*[-–—.:)]\s*)?(nao sei|ns|ns\s*/\s*nr|sem opiniao|nao conheco|desconheco|nao tenho opiniao|nao sei avaliar)$"),
+        "NAO_SEI",
+    ),
+    (
+        re.compile(r"^(?:[+-]?\d+\s*[-–—.:)]\s*)?(prefiro nao responder|prefiro nao informar|prefiro nao opinar|recusa)$"),
+        "PREFIRO_NAO_RESP",
+    ),
+]
 
-    # Ponto neutro (0) -> típico de escalas ímpares (5 ou 7 pontos)
-    (r"(nem concordo nem discordo|neutro|indiferente|regular|as vezes|eventualmente|mais ou menos|nao concordo nem discordo)", 0),
-
-    # Leve positivo (+25) -> típico de escalas de 6 ou 7 pontos
-    (r"(concordo parcialmente|concordo um pouco|concordo pouco|tendo a concordar|levemente satisfeito|parcialmente satisfeito)", 25),
-    # Positivo intermediário padrão (+50)
-    (r"^(concordo|satisfeito|bom|favoravel|frequente|frequentemente)$", 50),
-    # Forte positivo (+70)
-    (r"(concordo muito|fortemente de acordo|bastante satisfeito|muito bom|otimo|quase sempre)", 70),
-    # Extremo positivo (+100)
-    (r"(concordo plenamente|concordo totalmente|totalmente satisfeito|plenamente satisfeito|muito satisfeito|excelente|sempre)", 100),
+# Âncoras semânticas para escalas textuais puras de 4, 5, 6, 7+ pontos (-100 a +100)
+ANCORAS_POLARIDADE_TEXTO = [
+    (re.compile(r"(discordo totalmente|discordo plenamente|totalmente insatisfeito|muito insatisfeito|pessimo|nunca|jamais)"), -100),
+    (re.compile(r"(discordo muito|fortemente em desacordo|bastante insatisfeito|raramente|quase nunca)"), -70),
+    (re.compile(r"^(discordo|insatisfeito|ruim|desfavoravel|pouco frequente)$"), -50),
+    (re.compile(r"(discordo parcialmente|discordo um pouco|discordo pouco|tendo a discordar|levemente insatisfeito|parcialmente insatisfeito)"), -25),
+    (re.compile(r"(nem concordo nem discordo|neutro|indiferente|regular|as vezes|eventualmente|mais ou menos|nao concordo nem discordo)"), 0),
+    (re.compile(r"(concordo parcialmente|concordo um pouco|concordo pouco|tendo a concordar|levemente satisfeito|parcialmente satisfeito)"), 25),
+    (re.compile(r"^(concordo|satisfeito|bom|favoravel|frequente|frequentemente)$"), 50),
+    (re.compile(r"(concordo muito|fortemente de acordo|bastante satisfeito|muito bom|otimo|quase sempre)"), 70),
+    (re.compile(r"(concordo plenamente|concordo totalmente|totalmente satisfeito|plenamente satisfeito|muito satisfeito|excelente|sempre)"), 100),
 ]
 
 
@@ -102,69 +104,171 @@ def normalizar_texto(val):
         return ""
     s_norm = unicodedata.normalize("NFKD", s)
     s_ascii = "".join(c for c in s_norm if not unicodedata.combining(c))
-    s_limpo = re.sub(r"\s+", " ", s_ascii.lower()).strip()
-    return s_limpo
+    return re.sub(r"\s+", " ", s_ascii.lower()).strip()
 
 
 def parametrizar_opcoes(opcoes_raw):
     padrao = {
-        "metodoMedia": "respondente",        # 'respondente' | 'itens_dimensao'
-        "metodoPercentual": "pomp",          # 'pomp' | 'proporcional'
-        "corte_na_item": 0.20,               # Máx. de "Não se aplica" para manter item no agrupamento global
-        "min_itens_dim": 0.50,               # Mín. de itens respondidos para calcular escore da dimensão
-        "corte_branco_resp": 0.30,           # Máx. de omissões em branco por respondente
-        "n_min_fusao_demo": 5,               # Alerta/fusão de categoria demográfica rara
-        "n_min_lgpd": 10,                    # Tamanho mínimo de folha (ctree), cluster (PAM) e divulgação
-        "alpha_sig": 0.05,                   # Nível de significância global
-        "corte_awg": 0.70,                   # Concordância intragrupo mínima (awg / rwg)
-        "corte_delta_cliff": 0.28,           # Tamanho de efeito mínimo moderado (Delta de Cliff)
-        "corte_jaccard": 0.75,               # Estabilidade mínima por reamostragem bootstrap
+        "metodoMedia": "respondente",              # 'respondente' | 'itens_dimensao'
+        "metodoPercentual": "pomp",                # 'pomp' | 'proporcional'
+        "corte_na_item": 0.20,                     # Limiar de alerta para excesso de "Não se aplica" no item
+        "excluirItensAcimaCorteNA": False,         # False = alerta na Fase 1 para decisão humana; True = auto-exclui
+        "min_itens_dim": 0.50,                     # Proporção mín. de itens válidos para calcular escore da dimensão
+        "corte_branco_resp": 0.30,                 # Máx. de brancos acidentais + erros fora da escala por respondente
+        "min_respostas_validas_resp": 2,           # Mínimo absoluto de respostas válidas no questionário
+        "n_min_fusao_demo": 5,                     # Alerta de categoria demográfica muito pequena
+        "n_min_lgpd": 10,                          # Mínimo estrito de folha, cluster, célula exposta e ACM
+        "alpha_sig": 0.05,                         # Nível de significância global
+        "criterioConcordancia": "awg_ou_adm",      # 'awg_ou_adm' (padrão robusto a assimetria) | 'awg_apenas' | 'awg_ou_rwg'
+        "corte_awg": 0.70,                         # Limiar mínimo de concordância intragrupo (awg / rwg)
+        "corte_delta_cliff": 0.28,                 # Tamanho de efeito mínimo moderado (|Delta de Cliff|)
+        "corte_jaccard": 0.75,                     # Estabilidade mínima por reamostragem
         "k_min": 2,
         "k_max": 6,
-        "n_perm": 1999,                      # Permutações na PERMANOVA / CTree
-        "n_boot": 500,                       # Reamostras no Bootstrap de Jaccard e IC
+        "n_perm": 999,                             # Permutações em PERMANOVA e CTree
+        "n_boot": 300,                             # Reamostras no Bootstrap de Jaccard (PAM) e IC de Cliff
+        "n_sub_arvore": 120,                       # Subamostras sem reposição para estabilidade da CTree
+        "fracao_subamostra": 0.80,                 # Fração da subamostragem sem reposição na CTree
+        "n_sim_nulo": 99,                          # Simulações nulas unimodais (Hopkins + Existência de Clusters)
         "semente": 2026,
-        # Overrides opcionais vindos da Fase 1 -> Fase 2
-        "escalaConfig": None,                # { min, max, corte_favoravel, mapaTextual }
-        "itensExcluidos": [],
+        "exportarMicrodados": False,               # Governança LGPD: só exporta linhas individuais se ativado
+        # escalaConfig aceita:
+        # { "opcoes": [1,2,3,4,5,6] } OU { "min": 1, "max": 6 } + opcionais:
+        # "corte_favoravel", "apenasNumerosPuros", "mapaTextual"
+        "escalaConfig": None,
+        "itensExcluidos": None,                    # Lista explícita decidida pelo analista entre Fase 1 e Fase 2
         "itensInvertidosExtras": [],
-        "fusoesDemograficas": {},            # { col_demo: { cat_antiga: cat_nova } }
+        "fusoesDemograficas": {},                  # { col_demo: { cat_antiga: cat_nova } }
         "kForcadoNivel": None,
         "kForcadoFormato": None,
     }
     if isinstance(opcoes_raw, dict):
         for k, v in opcoes_raw.items():
-            if v is not None:
+            if v is not None or k == "itensExcluidos":
+                if k == "itensExcluidos" and v is None:
+                    continue
                 padrao[k] = v
     return padrao
 
 
+def _ajuste_holm(p_vals):
+    m = len(p_vals)
+    if m == 0:
+        return []
+    ordem = np.argsort(p_vals)
+    ajustados = np.empty(m, dtype=float)
+    max_ant = 0.0
+    for rank_i, idx_orig in enumerate(ordem):
+        p_corr = min(1.0, p_vals[idx_orig] * (m - rank_i))
+        max_ant = max(max_ant, p_corr)
+        ajustados[idx_orig] = max_ant
+    return ajustados.tolist()
+
+
+def ajuste_bh(p_vals):
+    """Correção de Benjamini-Hochberg (controle da Taxa de Falsas Descobertas - FDR)."""
+    p = np.asarray(p_vals, dtype=float)
+    m = len(p)
+    if m == 0:
+        return []
+    ordem = np.argsort(p)
+    ajust = np.empty(m, dtype=float)
+    minimo = 1.0
+    for pos in range(m - 1, -1, -1):
+        idx = ordem[pos]
+        minimo = min(minimo, p[idx] * m / float(pos + 1))
+        ajust[idx] = minimo
+    return ajust.tolist()
+
+
 # ==============================================================================
-# ETAPA 1: PARSER DINÂMICO DE ESCALA, DESCONSIDERAÇÃO (NaN) E GOVERNANÇA
+# ETAPA 1: LEITURA DE ESCALA (EXPLÍCITA OU AUTO), AUDITORIA DE NA E GOVERNANÇA
 # ==============================================================================
 
-def classificar_token_bruto(val, mapa_custom_norm=None):
+def _resolver_definicao_escala(escala_cfg, contagens_num_observados, polaridades_vistas):
     """
-    Classifica o valor bruto sem introduzir códigos negativos.
-    Retorna tupla: (categoria_token, valor_ou_subtipo, texto_original_limpo)
-    categorias: 'DESCONSIDERADO', 'NUMERICO', 'POLARIDADE_TEXTO', 'DESCONHECIDO'
-    subtipos de DESCONSIDERADO: 'BRANCO', 'NA_ESTRUTURAL', 'NAO_SEI', 'PREFIRO_NAO_RESP'
+    Resolve as opções válidas da escala (inteiros consecutivos):
+    - Se o usuário definiu 'opcoes' ou ('min' e 'max'), valida estritamente esses valores.
+    - Caso contrário, auto-detecta o bloco contíguo principal (protegendo contra códigos como 99).
     """
-    if val is None or (isinstance(val, float) and math.isnan(val)):
+    escala_cfg = escala_cfg or {}
+    opcoes_explicitas = escala_cfg.get("opcoes")
+    min_exp = escala_cfg.get("min")
+    max_exp = escala_cfg.get("max")
+
+    if isinstance(opcoes_explicitas, (list, tuple)) and len(opcoes_explicitas) >= 2:
+        valores = []
+        for v in opcoes_explicitas:
+            f = float(str(v).replace(",", "."))
+            if not f.is_integer():
+                raise ValueError(f"A opção de escala {v!r} não é um número inteiro.")
+            valores.append(f)
+        valores = sorted(set(valores))
+        if not all(valores[i + 1] - valores[i] == 1.0 for i in range(len(valores) - 1)):
+            raise ValueError("As opções da escala devem ser inteiros consecutivos (ex.: 1 a 5 ou 1 a 6).")
+        return valores, "definida_usuario"
+
+    if min_exp is not None and max_exp is not None:
+        s_min = float(min_exp)
+        s_max = float(max_exp)
+        if not s_min.is_integer() or not s_max.is_integer() or s_max <= s_min:
+            raise ValueError("Os limites 'min' e 'max' da escala devem ser inteiros com max > min.")
+        n_cat = int(round(s_max - s_min + 1))
+        return [float(s_min + i) for i in range(n_cat)], "definida_usuario"
+
+    # Auto-detecção inteligente na Fase 1 (caso não configurada previamente)
+    inteiros_obs = {int(round(k)): cnt for k, cnt in contagens_num_observados.items() if float(k).is_integer()}
+    if inteiros_obs:
+        total_int = sum(inteiros_obs.values())
+        # Filtra códigos isolados típicos de missing numérico legado (ex.: 99, 999, -9) com < 5% e fora de [0..10]
+        principais = [
+            k for k, cnt in inteiros_obs.items()
+            if (0 <= k <= 10) or (cnt / float(max(total_int, 1)) >= 0.05)
+        ]
+        if not principais:
+            principais = list(inteiros_obs.keys())
+        s_min = float(min(principais))
+        s_max = float(max(principais))
+        if s_max <= s_min:
+            s_max = s_min + 4.0
+        n_cat = int(round(s_max - s_min + 1))
+        return [float(s_min + i) for i in range(n_cat)], "auto_detectada"
+
+    if polaridades_vistas:
+        n_cat = max(2, len(polaridades_vistas))
+        return [float(1 + i) for i in range(n_cat)], "auto_detectada_textual"
+
+    raise ValueError(
+        "Não foram encontradas respostas válidas nas colunas de dimensões. "
+        "Verifique a escala configurada ou o mapeamento das colunas."
+    )
+
+
+def classificar_celula_bruta(val, mapa_custom_norm, apenas_numeros_puros=False):
+    """
+    Classifica uma célula bruta sem atribuir códigos negativos.
+    Retorna: (tipo, valor_ou_subtipo, texto_original)
+    tipos:
+      - 'DESCONSIDERADO' -> subtipos: 'BRANCO', 'NA_ESTRUTURAL', 'NAO_SEI', 'PREFIRO_NAO_RESP'
+      - 'NUMERICO' -> float
+      - 'POLARIDADE_TEXTO' -> score semântico (-100..+100)
+      - 'TEXTO_NAO_RECONHECIDO' -> texto normalizado
+    """
+    if val is None or isinstance(val, bool):
         return ("DESCONSIDERADO", "BRANCO", "")
 
-    if isinstance(val, (int, float, np.integer, np.floating)) and not isinstance(val, bool):
-        v_num = float(val)
-        if math.isnan(v_num):
+    if isinstance(val, (int, float, np.integer, np.floating)):
+        v = float(val)
+        if math.isnan(v):
             return ("DESCONSIDERADO", "BRANCO", "")
-        return ("NUMERICO", v_num, str(val))
+        return ("NUMERICO", v, str(val))
 
     s_orig = str(val).strip()
     s_norm = normalizar_texto(s_orig)
     if not s_norm:
         return ("DESCONSIDERADO", "BRANCO", "")
 
-    # 1. Mapa customizado explícito da UI tem prioridade máxima
+    # 1. Mapeamento explícito configurado pelo usuário
     if mapa_custom_norm and s_norm in mapa_custom_norm:
         alvo = mapa_custom_norm[s_norm]
         if alvo is None or alvo in ("NA_ESTRUTURAL", "NA", "DESCONSIDERAR", "IGNORAR"):
@@ -175,96 +279,171 @@ def classificar_token_bruto(val, mapa_custom_norm=None):
             return ("DESCONSIDERADO", "PREFIRO_NAO_RESP", s_orig)
         return ("NUMERICO", float(alvo), s_orig)
 
-    # 2. Respostas textuais fora da escala -> desconsideradas (viram NaN na matriz numérica)
-    for padrao, subtipo in ANCORAS_POLARIDADE[:3]:
-        if re.search(padrao, s_norm):
+    # 2. Expressões de ausência ("Não se aplica", "Não sei", "Prefiro não responder")
+    for regex_aus, subtipo in PADROES_DESCONSIDERADOS:
+        if regex_aus.match(s_norm):
             return ("DESCONSIDERADO", subtipo, s_orig)
 
-    # 3. Número puro ou prefixo numérico explícito (ex.: "6", "6 - Concordo plenamente", "1. Discordo")
-    m_num = re.match(r"^(\d+(?:[.,]\d+)?)\s*(?:[-–—.:)]\s*.*)?$", s_norm)
-    if m_num:
-        v_num = float(m_num.group(1).replace(",", "."))
-        return ("NUMERICO", v_num, s_orig)
+    # 3. Número puro (ex.: "1", "6")
+    if REGEX_NUMERO_PURO.match(s_orig):
+        return ("NUMERICO", float(s_orig.replace(",", ".")), s_orig)
 
-    # 4. Âncoras semânticas textuais puras
-    for padrao, polaridade in ANCORAS_POLARIDADE[3:]:
-        if re.search(padrao, s_norm):
-            return ("POLARIDADE_TEXTO", polaridade, s_orig)
+    # 4. Modo estrito somente números puros: qualquer outro texto vira texto não numérico (NA)
+    if apenas_numeros_puros:
+        return ("TEXTO_NAO_RECONHECIDO", s_norm, s_orig)
 
-    return ("DESCONHECIDO", s_norm, s_orig)
+    # 5. Número acompanhado de rótulo (ex.: "6 - Concordo plenamente")
+    m_rot = REGEX_NUMERO_COM_ROTULO.match(s_orig)
+    if m_rot:
+        return ("NUMERICO", float(m_rot.group(1).replace(",", ".")), s_orig)
+
+    # 6. Rótulo textual puro (ex.: "Concordo plenamente")
+    for regex_pol, pol in ANCORAS_POLARIDADE_TEXTO:
+        if regex_pol.search(s_norm):
+            return ("POLARIDADE_TEXTO", pol, s_orig)
+
+    return ("TEXTO_NAO_RECONHECIDO", s_norm, s_orig)
 
 
 def codificar_itens_escala_dinamica(df_bruto, cols_dim, itens_invertidos, escala_cfg=None):
     """
-    Gera 'df_notas' contendo EXCLUSIVAMENTE notas válidas da escala [S_min, S_max] ou np.nan.
-    Retorna também 'mascaras_ausencia' (booleanas) apenas para o relatório diagnóstico da Etapa 1.
+    Gera 'df_notas' contendo exclusivamente valores pertencentes às opções da escala ou np.nan.
+    Números fora da escala NÃO sofrem clip: viram np.nan e geram alerta auditável.
     """
     escala_cfg = escala_cfg or {}
+    apenas_numeros_puros = bool(escala_cfg.get("apenasNumerosPuros", False))
     mapa_custom = escala_cfg.get("mapaTextual") or {}
     mapa_custom_norm = {normalizar_texto(k): v for k, v in mapa_custom.items()}
 
-    registros_tokens = {}
-    valores_numericos_vistos = set()
+    tokens_colunas = {}
+    contagens_num = {}
     polaridades_vistas = {}
-    desconhecidos_vistos = {}
+    textos_nao_reconhecidos = {}
 
     for col in cols_dim:
-        serie = df_bruto[col].tolist()
-        classificados = []
-        for v in serie:
-            t_tipo, t_val, t_orig = classificar_token_bruto(v, mapa_custom_norm)
-            classificados.append((t_tipo, t_val, t_orig))
+        lista_tok = []
+        for v in df_bruto[col].tolist():
+            t_tipo, t_val, t_orig = classificar_celula_bruta(v, mapa_custom_norm, apenas_numeros_puros)
+            lista_tok.append((t_tipo, t_val, t_orig))
             if t_tipo == "NUMERICO":
-                valores_numericos_vistos.add(t_val)
+                contagens_num[t_val] = contagens_num.get(t_val, 0) + 1
             elif t_tipo == "POLARIDADE_TEXTO":
                 polaridades_vistas.setdefault(t_val, set()).add(t_orig)
-            elif t_tipo == "DESCONHECIDO":
-                desconhecidos_vistos[t_val] = desconhecidos_vistos.get(t_val, 0) + 1
-        registros_tokens[col] = classificados
+            elif t_tipo == "TEXTO_NAO_RECONHECIDO":
+                textos_nao_reconhecidos[t_val] = textos_nao_reconhecidos.get(t_val, 0) + 1
+        tokens_colunas[col] = lista_tok
 
-    mapa_polaridade_para_nota = {}
+    opcoes_escala, modo_escala = _resolver_definicao_escala(escala_cfg, contagens_num, polaridades_vistas)
+    opcoes_set = set(opcoes_escala)
+    s_min, s_max = opcoes_escala[0], opcoes_escala[-1]
+    n_categorias = len(opcoes_escala)
+
+    # Mapeia textos semânticos puros (se existirem e não estiver em modo apenasNumerosPuros)
+    mapa_pol_nota = {}
     mapa_textual_aplicado = {}
-
-    if polaridades_vistas and not valores_numericos_vistos:
-        pols_ordenadas = sorted(polaridades_vistas.keys())
-        s_min_base = int(escala_cfg.get("min") or 1)
-        for idx, pol in enumerate(pols_ordenadas):
-            nota = float(s_min_base + idx)
-            mapa_polaridade_para_nota[pol] = nota
-            for rotulo in polaridades_vistas[pol]:
-                mapa_textual_aplicado[rotulo] = nota
-            valores_numericos_vistos.add(nota)
-    elif polaridades_vistas and valores_numericos_vistos:
-        s_min_tmp = float(escala_cfg.get("min") if escala_cfg.get("min") is not None else min(valores_numericos_vistos))
-        s_max_tmp = float(escala_cfg.get("max") if escala_cfg.get("max") is not None else max(valores_numericos_vistos))
-        pols_ordenadas = sorted(polaridades_vistas.keys())
-        if len(pols_ordenadas) == int(round(s_max_tmp - s_min_tmp + 1)):
-            for idx, pol in enumerate(pols_ordenadas):
-                nota = s_min_tmp + idx
-                mapa_polaridade_para_nota[pol] = nota
-                for rotulo in polaridades_vistas[pol]:
-                    mapa_textual_aplicado[rotulo] = nota
+    if polaridades_vistas and not apenas_numeros_puros:
+        pols_ord = sorted(polaridades_vistas.keys())
+        if len(pols_ord) == n_categorias:
+            for idx, pol in enumerate(pols_ord):
+                nota = opcoes_escala[idx]
+                mapa_pol_nota[pol] = nota
+                for rot in polaridades_vistas[pol]:
+                    mapa_textual_aplicado[rot] = nota
         else:
-            for pol in pols_ordenadas:
-                proporcao = (pol + 100.0) / 200.0
-                nota = round(s_min_tmp + proporcao * (s_max_tmp - s_min_tmp))
-                mapa_polaridade_para_nota[pol] = float(nota)
-                for rotulo in polaridades_vistas[pol]:
-                    mapa_textual_aplicado[rotulo] = float(nota)
+            for pol in pols_ord:
+                prop = (pol + 100.0) / 200.0
+                nota = float(round(s_min + prop * (s_max - s_min)))
+                if nota in opcoes_set:
+                    mapa_pol_nota[pol] = nota
+                    for rot in polaridades_vistas[pol]:
+                        mapa_textual_aplicado[rot] = nota
 
-    if not valores_numericos_vistos:
+    df_notas = pd.DataFrame(index=df_bruto.index, columns=cols_dim, dtype=float)
+    mask_na_estrutural = pd.DataFrame(False, index=df_bruto.index, columns=cols_dim, dtype=bool)
+    mask_nao_sei = pd.DataFrame(False, index=df_bruto.index, columns=cols_dim, dtype=bool)
+    mask_prefiro_nao = pd.DataFrame(False, index=df_bruto.index, columns=cols_dim, dtype=bool)
+    mask_branco = pd.DataFrame(False, index=df_bruto.index, columns=cols_dim, dtype=bool)
+    mask_fora_escala = pd.DataFrame(False, index=df_bruto.index, columns=cols_dim, dtype=bool)
+
+    avisos_fora_da_escala = {}
+
+    for col in cols_dim:
+        invertida = col in itens_invertidos
+        col_vals = []
+        c_na, c_ns, c_pn, c_br, c_fora = [], [], [], [], []
+        valores_fora_col = set()
+
+        for t_tipo, t_val, t_orig in tokens_colunas[col]:
+            if t_tipo == "DESCONSIDERADO":
+                col_vals.append(np.nan)
+                c_na.append(t_val == "NA_ESTRUTURAL")
+                c_ns.append(t_val == "NAO_SEI")
+                c_pn.append(t_val == "PREFIRO_NAO_RESP")
+                c_br.append(t_val == "BRANCO")
+                c_fora.append(False)
+            elif t_tipo == "NUMERICO":
+                if t_val in opcoes_set:
+                    v = (s_max + s_min) - t_val if invertida else t_val
+                    col_vals.append(v)
+                    c_na.append(False)
+                    c_ns.append(False)
+                    c_pn.append(False)
+                    c_br.append(False)
+                    c_fora.append(False)
+                else:
+                    # Número fora da lista de opções da escala: vira NaN e gera aviso!
+                    col_vals.append(np.nan)
+                    c_na.append(False)
+                    c_ns.append(False)
+                    c_pn.append(False)
+                    c_br.append(False)
+                    c_fora.append(True)
+                    valores_fora_col.add(str(t_orig))
+            elif t_tipo == "POLARIDADE_TEXTO":
+                v = mapa_pol_nota.get(t_val, np.nan)
+                if not math.isnan(v):
+                    if invertida:
+                        v = (s_max + s_min) - v
+                    col_vals.append(v)
+                    c_na.append(False)
+                    c_ns.append(False)
+                    c_pn.append(False)
+                    c_br.append(False)
+                    c_fora.append(False)
+                else:
+                    col_vals.append(np.nan)
+                    c_na.append(False)
+                    c_ns.append(False)
+                    c_pn.append(False)
+                    c_br.append(True)
+                    c_fora.append(False)
+            else:
+                col_vals.append(np.nan)
+                c_na.append(False)
+                c_ns.append(False)
+                c_pn.append(False)
+                c_br.append(True)
+                c_fora.append(False)
+
+        df_notas[col] = col_vals
+        mask_na_estrutural[col] = c_na
+        mask_nao_sei[col] = c_ns
+        mask_prefiro_nao[col] = c_pn
+        mask_branco[col] = c_br
+        mask_fora_escala[col] = c_fora
+
+        qtd_fora = int(sum(c_fora))
+        if qtd_fora > 0:
+            avisos_fora_da_escala[col] = {
+                "quantidade": qtd_fora,
+                "valores": sorted(valores_fora_col)[:20],
+            }
+
+    if int(df_notas.notna().sum().sum()) == 0:
         raise ValueError(
-            "Não foi possível identificar valores ordinais válidos nas colunas de dimensões. "
-            "Verifique o mapeamento de colunas ou forneça 'escalaConfig.mapaTextual'."
+            "Nenhuma resposta válida dentro da escala foi encontrada após a leitura. "
+            "Revise os limites da escala configurada ou o formato das respostas na planilha."
         )
-
-    s_min = float(escala_cfg.get("min") if escala_cfg.get("min") is not None else min(valores_numericos_vistos))
-    s_max = float(escala_cfg.get("max") if escala_cfg.get("max") is not None else max(valores_numericos_vistos))
-    if s_max <= s_min:
-        s_max = s_min + 4.0
-
-    n_categorias = int(round(s_max - s_min + 1))
-    categorias_escala = [float(s_min + i) for i in range(n_categorias)]
 
     ponto_medio = (s_min + s_max) / 2.0
     if escala_cfg.get("corte_favoravel") is not None:
@@ -272,75 +451,34 @@ def codificar_itens_escala_dinamica(df_bruto, cols_dim, itens_invertidos, escala
     else:
         corte_favoravel = float(math.floor(ponto_medio) + 1)
 
-    df_notas = pd.DataFrame(index=df_bruto.index, columns=cols_dim, dtype=float)
-    mask_na_estrutural = pd.DataFrame(False, index=df_bruto.index, columns=cols_dim, dtype=bool)
-    mask_nao_sei = pd.DataFrame(False, index=df_bruto.index, columns=cols_dim, dtype=bool)
-    mask_prefiro_nao = pd.DataFrame(False, index=df_bruto.index, columns=cols_dim, dtype=bool)
-    mask_branco = pd.DataFrame(False, index=df_bruto.index, columns=cols_dim, dtype=bool)
-
-    for col in cols_dim:
-        invertida = col in itens_invertidos
-        col_vals = []
-        c_na, c_ns, c_pn, c_br = [], [], [], []
-
-        for t_tipo, t_val, _ in registros_tokens[col]:
-            if t_tipo == "DESCONSIDERADO":
-                col_vals.append(np.nan)
-                c_na.append(t_val == "NA_ESTRUTURAL")
-                c_ns.append(t_val == "NAO_SEI")
-                c_pn.append(t_val == "PREFIRO_NAO_RESP")
-                c_br.append(t_val == "BRANCO")
-            elif t_tipo == "NUMERICO":
-                v = float(np.clip(t_val, s_min, s_max))
-                if invertida:
-                    v = (s_max + s_min) - v
-                col_vals.append(v)
-                c_na.append(False)
-                c_ns.append(False)
-                c_pn.append(False)
-                c_br.append(False)
-            elif t_tipo == "POLARIDADE_TEXTO":
-                v = mapa_polaridade_para_nota.get(t_val, np.nan)
-                if not math.isnan(v) and invertida:
-                    v = (s_max + s_min) - v
-                col_vals.append(v)
-                eh_nan = math.isnan(v)
-                c_na.append(False)
-                c_ns.append(False)
-                c_pn.append(False)
-                c_br.append(eh_nan)
-            else:
-                # Token textual desconhecido -> desconsiderado como NaN
-                col_vals.append(np.nan)
-                c_na.append(False)
-                c_ns.append(False)
-                c_pn.append(False)
-                c_br.append(True)
-
-        df_notas[col] = col_vals
-        mask_na_estrutural[col] = c_na
-        mask_nao_sei[col] = c_ns
-        mask_prefiro_nao[col] = c_pn
-        mask_branco[col] = c_br
+    colunas_baixa_cobertura = [c for c in cols_dim if float(df_notas[c].notna().mean()) < 0.10]
 
     mascaras_ausencia = {
         "na_estrutural": mask_na_estrutural,
         "nao_sei": mask_nao_sei,
         "prefiro_nao": mask_prefiro_nao,
         "branco": mask_branco,
+        "fora_escala": mask_fora_escala,
+        "total_desconsiderado": df_notas.isna(),
     }
 
     info_escala = {
+        "modo_definicao": modo_escala,
+        "requer_confirmacao_usuario": (modo_escala != "definida_usuario"),
+        "apenas_numeros_puros": apenas_numeros_puros,
         "min": s_min,
         "max": s_max,
+        "opcoes": opcoes_escala,
+        "categorias": opcoes_escala,
         "amplitude_categorias": n_categorias,
         "ponto_medio_teorico": ponto_medio,
         "corte_favoravel": corte_favoravel,
-        "categorias": categorias_escala,
         "sigma_eu2_uniforme": (n_categorias ** 2 - 1.0) / 12.0,
         "corte_adm_critico": n_categorias / 6.0,
+        "avisos_fora_da_escala": avisos_fora_da_escala,
         "mapa_textual_aplicado": mapa_textual_aplicado,
-        "tokens_nao_reconhecidos": desconhecidos_vistos,
+        "tokens_nao_reconhecidos": dict(sorted(textos_nao_reconhecidos.items(), key=lambda x: -x[1])[:30]),
+        "colunas_menos_10pct_validos": colunas_baixa_cobertura,
         "itens_invertidos_aplicados": sorted(list(itens_invertidos)),
     }
     return df_notas, mascaras_ausencia, info_escala
@@ -387,10 +525,7 @@ def preparar_demografia(df_bruto, cols_demo, mapeamento, fusoes_extras, n_min_fu
 
 
 def teste_associacao_contingencia(tab_np, rng, n_sim=1999):
-    """
-    Calcula p-valor exato/Monte Carlo e V de Cramér para tabelas de contingência
-    mesmo com células pequenas ou zeros estruturais.
-    """
+    """Teste Exato de Fisher (2x2) ou Qui-Quadrado com Monte Carlo condicional nas margens + V de Cramér."""
     linhas_validas = tab_np.sum(axis=1) > 0
     cols_validas = tab_np.sum(axis=0) > 0
     tab = tab_np[linhas_validas][:, cols_validas]
@@ -434,7 +569,6 @@ def teste_associacao_contingencia(tab_np, rng, n_sim=1999):
 # ==============================================================================
 
 def _hermite_probabilista(x, grau_max):
-    """Avalia polinômios de Hermite He_0 .. He_{grau_max} em vetor x."""
     he = np.zeros((grau_max + 1, len(x)), dtype=float)
     he[0] = 1.0
     if grau_max >= 1:
@@ -445,16 +579,12 @@ def _hermite_probabilista(x, grau_max):
 
 
 def correlacao_policorica_par(x, y, categorias):
-    """
-    Estima correlação policórica exata via expansão de Hermite-Mehler vetorizada
-    sobre os pares observados (desconsiderando NaN par-a-par).
-    """
+    """Correlação policórica por máxima verossimilhança via expansão de Hermite-Mehler."""
     mascara = (~np.isnan(x)) & (~np.isnan(y))
     xv = x[mascara]
     yv = y[mascara]
-    n = len(xv)
-    if n < 10:
-        return 0.0
+    if len(xv) < 10:
+        return np.nan
 
     k = len(categorias)
     mapa_idx = {cat: i for i, cat in enumerate(categorias)}
@@ -487,8 +617,6 @@ def correlacao_policorica_par(x, y, categorias):
     he_c = _hermite_probabilista(tau_c, M - 1)
     phi_r = stats.norm.pdf(tau_r)
     phi_c = stats.norm.pdf(tau_c)
-    Phi_r = cum_r
-    Phi_c = cum_c
 
     grade_rho = np.linspace(-0.96, 0.96, 193)
     ns = np.arange(1, M + 1, dtype=float)
@@ -498,23 +626,19 @@ def correlacao_policorica_par(x, y, categorias):
     termos_r = he_r * phi_r[None, :]
     termos_c = he_c * phi_c[None, :]
     correcao = np.einsum("gm,mi,mj->gij", potencias_rho, termos_r, termos_c)
-    base_indep = np.outer(Phi_r, Phi_c)[None, :, :]
-    cdf_int = np.clip(base_indep + correcao, 0.0, 1.0)
+    cdf_int = np.clip(np.outer(cum_r, cum_c)[None, :, :] + correcao, 0.0, 1.0)
 
     G = len(grade_rho)
     cdf_full = np.zeros((G, r_cat + 1, c_cat + 1), dtype=float)
-    cdf_full[:, -1, 1:-1] = Phi_c[None, :]
-    cdf_full[:, 1:-1, -1] = Phi_r[None, :]
+    cdf_full[:, -1, 1:-1] = cum_c[None, :]
+    cdf_full[:, 1:-1, -1] = cum_r[None, :]
     cdf_full[:, -1, -1] = 1.0
     cdf_full[:, 1:-1, 1:-1] = cdf_int
 
-    probs = (
-        cdf_full[:, 1:, 1:]
-        - cdf_full[:, :-1, 1:]
-        - cdf_full[:, 1:, :-1]
-        + cdf_full[:, :-1, :-1]
+    probs = np.maximum(
+        cdf_full[:, 1:, 1:] - cdf_full[:, :-1, 1:] - cdf_full[:, 1:, :-1] + cdf_full[:, :-1, :-1],
+        1e-12,
     )
-    probs = np.maximum(probs, 1e-12)
     loglik = np.einsum("ij,gij->g", tab, np.log(probs))
     idx_max = int(np.argmax(loglik))
     rho_otimo = float(grade_rho[idx_max])
@@ -535,9 +659,14 @@ def matriz_policorica_bloco(df_bloco, categorias):
     p = len(cols)
     R = np.eye(p, dtype=float)
     arr = df_bloco.to_numpy(dtype=float)
+    pares_insuf = []
+
     for i in range(p):
         for j in range(i + 1, p):
             rij = correlacao_policorica_par(arr[:, i], arr[:, j], categorias)
+            if rij is None or (isinstance(rij, float) and math.isnan(rij)):
+                pares_insuf.append([cols[i], cols[j]])
+                rij = 0.0
             R[i, j] = rij
             R[j, i] = rij
 
@@ -548,13 +677,13 @@ def matriz_policorica_bloco(df_bloco, categorias):
         d = np.sqrt(np.diag(R_psd))
         R = R_psd / np.outer(d, d)
         np.fill_diagonal(R, 1.0)
-    return R
+    return R, pares_insuf
 
 
 def validar_bloco_psicometrico(df_bloco, categorias):
     """
-    Confirmação unidimensional ordinal (ULS 1 fator sobre matriz policórica),
-    Alfa Ordinal, Ômega de McDonald Ordinal e Coeficiente H de Escalabilidade de Mokken.
+    Verificação unidimensional ordinal (1 fator por eixo principal iterado / MinRes-ULS
+    sobre matriz policórica), Alfa Ordinal, Ômega Ordinal e Escalabilidade H de Mokken.
     """
     cols = list(df_bloco.columns)
     p = len(cols)
@@ -570,16 +699,16 @@ def validar_bloco_psicometrico(df_bloco, categorias):
             "cargas_fatoriais": {cols[0]: 1.0} if p == 1 else {},
             "h_itens": {},
             "itens_alerta_inversao": [],
+            "pares_com_menos_de_10_respostas": [],
         }
 
-    R = matriz_policorica_bloco(df_bloco, categorias)
+    R, pares_insuficientes = matriz_policorica_bloco(df_bloco, categorias)
 
     # 1. Alfa Ordinal
-    soma_r = R.sum()
-    r_medio = (soma_r - p) / (p * (p - 1))
+    r_medio = (R.sum() - p) / float(p * (p - 1))
     alfa_ord = (p * r_medio) / (1.0 + (p - 1) * r_medio) if (1.0 + (p - 1) * r_medio) > 1e-9 else 0.0
 
-    # 2. Fatoração Confirmatória Unidimensional ULS Iterativa (1 Fator)
+    # 2. Extração de 1 fator ULS / Eixo Principal Iterado
     comunalidades = np.clip(np.max(np.abs(R - np.eye(p)), axis=1), 0.1, 0.9)
     cargas = np.zeros(p, dtype=float)
     for _ in range(60):
@@ -605,11 +734,10 @@ def validar_bloco_psicometrico(df_bloco, categorias):
     R_reprod = np.outer(cargas, cargas)
     np.fill_diagonal(R_reprod, 1.0)
     mask_off = ~np.eye(p, dtype=bool)
-    residuos = R[mask_off] - R_reprod[mask_off]
-    srmr = float(math.sqrt(np.mean(residuos ** 2)))
+    srmr = float(math.sqrt(np.mean((R[mask_off] - R_reprod[mask_off]) ** 2)))
     gl_afc = int(p * (p - 1) // 2 - p)
 
-    # 3. Escalabilidade H de Mokken par-a-par sobre respostas válidas
+    # 3. Escalabilidade H de Mokken par-a-par
     cov_obs = np.zeros((p, p), dtype=float)
     cov_max = np.zeros((p, p), dtype=float)
     for i in range(p):
@@ -618,13 +746,11 @@ def validar_bloco_psicometrico(df_bloco, categorias):
             if np.sum(m_ij) >= 10:
                 xi = arr[m_ij, i]
                 xj = arr[m_ij, j]
-                c_ij = float(np.cov(xi, xj, ddof=1)[0, 1])
-                c_max = float(np.cov(np.sort(xi), np.sort(xj), ddof=1)[0, 1])
-                cov_obs[i, j] = cov_obs[j, i] = c_ij
-                cov_max[i, j] = cov_max[j, i] = max(c_max, 0.0)
+                cov_obs[i, j] = cov_obs[j, i] = float(np.cov(xi, xj, ddof=1)[0, 1])
+                cov_max[i, j] = cov_max[j, i] = max(float(np.cov(np.sort(xi), np.sort(xj), ddof=1)[0, 1]), 0.0)
 
-    soma_cov_max_total = float(cov_max.sum())
-    h_total = float(cov_obs.sum() / soma_cov_max_total) if soma_cov_max_total > 1e-9 else 0.0
+    soma_cov_max = float(cov_max.sum())
+    h_total = float(cov_obs.sum() / soma_cov_max) if soma_cov_max > 1e-9 else 0.0
 
     h_itens = {}
     alertas_inversao = []
@@ -646,15 +772,18 @@ def validar_bloco_psicometrico(df_bloco, categorias):
         "cargas_fatoriais": {cols[i]: round(float(cargas[i]), 4) for i in range(p)},
         "h_itens": h_itens,
         "itens_alerta_inversao": alertas_inversao,
+        "pares_com_menos_de_10_respostas": pares_insuficientes,
+        "metodo": "unidimensionalidade_policorica_ULS_1_fator_e_Mokken",
+        "observacao": "Validação local por matriz policórica (ULS/SRMR + Mokken H); não estima CFI/TLI/RMSEA de WLSMV.",
     }
 
 
 def testar_dif_itens(df_notas, mapa_dim_itens, df_demo, alpha_sig=0.05):
     """
-    Rastreamento de Funcionamento Diferencial do Item (DIF) controlando
-    pelo escore restante da dimensão (p ajustado + Delta R² >= 0.035).
+    Triagem de Funcionamento Diferencial do Item (DIF) sobre postos controlando
+    pelo escore restante da dimensão (FDR Benjamini-Hochberg + Delta R² >= 0.035).
     """
-    alertas_dif = []
+    candidatos = []
     for dim, cols_bloco in mapa_dim_itens.items():
         if len(cols_bloco) < 3:
             continue
@@ -694,25 +823,33 @@ def testar_dif_itens(df_notas, mapa_dim_itens, df_demo, alpha_sig=0.05):
 
                 df1 = dummies.shape[1]
                 df2 = len(y_r) - X1.shape[1]
-                if df2 <= 5 or delta_r2 < 0.035:
+                if df2 <= 5:
                     continue
                 f_stat = ((ss_res0 - ss_res1) / df1) / max(ss_res1 / df2, 1e-9)
                 p_val = float(1.0 - stats.f.cdf(f_stat, df1, df2))
-                if p_val < (alpha_sig / max(len(cols_bloco), 1)):
-                    alertas_dif.append({
-                        "dimensao": dim,
-                        "item": item_nome,
-                        "variavel_demo": col_d,
-                        "delta_r2": round(delta_r2, 4),
-                        "p_value": round(p_val, 5),
-                    })
-    return alertas_dif
+                candidatos.append({
+                    "dimensao": dim,
+                    "item": item_nome,
+                    "variavel_demo": col_d,
+                    "delta_r2": round(delta_r2, 4),
+                    "p_value": round(p_val, 5),
+                })
+
+    if not candidatos:
+        return []
+    p_bh = ajuste_bh([c["p_value"] for c in candidatos])
+    alertas = []
+    for c, pb in zip(candidatos, p_bh):
+        c["p_bh"] = round(pb, 5)
+        if pb < alpha_sig and c["delta_r2"] >= 0.035:
+            alertas.append(c)
+    return alertas
 
 
 def calcular_dupla_metrica_escores(df_notas, mapa_dim_itens, info_escala, min_itens_prop):
     """
-    Calcula os escores dimensionais APENAS sobre as respostas válidas observadas (sem imputação):
-    1. Escores Ridit [0, 1] (postos empíricos centrados em 0.50 por item) -> imunes a itens desconsiderados.
+    Gera simultaneamente sobre as respostas válidas observadas (zero imputação):
+    1. Escores Ridit [0, 1] (postos empíricos centrados em 0.50 por item) -> imunes a NA seletivo.
     2. Escores Brutos (média e mediana na escala original) e POMP [0, 100].
     """
     s_min = info_escala["min"]
@@ -726,9 +863,8 @@ def calcular_dupla_metrica_escores(df_notas, mapa_dim_itens, info_escala, min_it
         n_v = int(np.sum(m))
         if n_v > 0:
             postos = stats.rankdata(arr[m], method="average")
-            ridits = (postos - 0.5) / float(n_v)
             col_out = np.full(len(arr), np.nan, dtype=float)
-            col_out[m] = ridits
+            col_out[m] = (postos - 0.5) / float(n_v)
             df_ridit_itens[col] = col_out
 
     dims = list(mapa_dim_itens.keys())
@@ -738,13 +874,10 @@ def calcular_dupla_metrica_escores(df_notas, mapa_dim_itens, info_escala, min_it
     escores_pomp = pd.DataFrame(index=df_notas.index, columns=dims, dtype=float)
 
     for dim, cols in mapa_dim_itens.items():
-        k_bloco = len(cols)
-        min_req = max(1, int(math.ceil(k_bloco * min_itens_prop - 1e-9)))
-
+        min_req = max(1, int(math.ceil(len(cols) * min_itens_prop - 1e-9)))
         sub_bruto = df_notas[cols].to_numpy(dtype=float)
         sub_ridit = df_ridit_itens[cols].to_numpy(dtype=float)
-        n_resp_bloco = np.sum(~np.isnan(sub_bruto), axis=1)
-        elegivel = n_resp_bloco >= min_req
+        elegivel = np.sum(~np.isnan(sub_bruto), axis=1) >= min_req
 
         med_b = np.full(len(df_notas), np.nan)
         mdn_b = np.full(len(df_notas), np.nan)
@@ -764,63 +897,233 @@ def calcular_dupla_metrica_escores(df_notas, mapa_dim_itens, info_escala, min_it
 
 
 # ==============================================================================
-# ETAPA 3: HOPKINS, CONCORDÂNCIA INTRAGRUPO (awg, ADM, rwg(j), ICC1, ICC2)
+# GEOMETRIA DE GOWER, SUBESPAÇO EUCLIDIANO, HOPKINS E TESTE NULO DE CLUSTERS
 # ==============================================================================
 
-def estatistica_hopkins(X_in, rng, n_rep=15):
-    """Estatística de Hopkins média (valores > 0.65 indicam tendência espacial a clusters)."""
-    mascara_linhas = ~np.all(np.isnan(X_in), axis=1)
-    X = X_in[mascara_linhas].copy()
+def matriz_distancia_gower_ordinal(df_escores, retornar_contagem_sem_intersecao=False):
+    """
+    Distância de Gower sobre postos normalizados [0, 1] de cada dimensão,
+    comparando cada par apenas nas dimensões válidas compartilhadas (sem imputar NaN).
+    """
+    X = df_escores.to_numpy(dtype=float)
+    n, p = X.shape
+    if n <= 1:
+        D0 = np.zeros((n, n), dtype=float)
+        return (D0, 0) if retornar_contagem_sem_intersecao else D0
+
+    Z = np.full_like(X, np.nan)
+    for k in range(p):
+        col = X[:, k]
+        m = ~np.isnan(col)
+        n_m = int(np.sum(m))
+        if n_m >= 2:
+            postos = stats.rankdata(col[m], method="average")
+            r_min, r_max = float(np.min(postos)), float(np.max(postos))
+            amp = r_max - r_min
+            Z[m, k] = (postos - r_min) / amp if amp > 1e-9 else 0.0
+        elif n_m == 1:
+            Z[m, k] = 0.0
+
+    soma_dist = np.zeros((n, n), dtype=float)
+    soma_pesos = np.zeros((n, n), dtype=float)
+
+    for k in range(p):
+        zk = Z[:, k]
+        valido_k = ~np.isnan(zk)
+        par_valido = np.outer(valido_k, valido_k)
+        zk_zero = np.where(valido_k, zk, 0.0)
+        soma_dist += np.where(par_valido, np.abs(zk_zero[:, None] - zk_zero[None, :]), 0.0)
+        soma_pesos += par_valido.astype(float)
+
+    D = np.divide(soma_dist, np.maximum(soma_pesos, 1.0))
+    sem_intersecao = soma_pesos == 0
+    n_pares_sem = int(np.sum(np.triu(sem_intersecao, 1)))
+    if n_pares_sem > 0:
+        med_d = float(np.median(D[~sem_intersecao])) if np.any(~sem_intersecao) else 0.5
+        D[sem_intersecao] = med_d
+    np.fill_diagonal(D, 0.0)
+
+    if retornar_contagem_sem_intersecao:
+        return D, n_pares_sem
+    return D
+
+
+def pcoa_gower(D, var_alvo=0.98, max_eixos=10):
+    """Coordenadas Principais (PCoA) da matriz de Gower para visualização, árvore com NA e Gap."""
+    n = D.shape[0]
+    D2 = D ** 2
+    media_lin = np.mean(D2, axis=1, keepdims=True)
+    media_col = np.mean(D2, axis=0, keepdims=True)
+    G = -0.5 * (D2 - media_lin - media_col + float(np.mean(D2)))
+
+    vals, vecs = linalg.eigh(G)
+    ordem = np.argsort(vals)[::-1]
+    vals = vals[ordem]
+    vecs = vecs[:, ordem]
+
+    pos = vals > 1e-7
+    if not np.any(pos):
+        return np.zeros((n, 1), dtype=float), G
+    vals_pos = vals[pos]
+    vecs_pos = vecs[:, pos]
+    acum = np.cumsum(vals_pos) / float(np.sum(vals_pos))
+    k_eixos = max(1, min(max_eixos, int(np.searchsorted(acum, var_alvo) + 1), len(vals_pos)))
+    coords = vecs_pos[:, :k_eixos] * np.sqrt(vals_pos[:k_eixos])[None, :]
+    return coords, G
+
+
+def coordenadas_euclidianas_completas(D):
+    """
+    Extrai todas as coordenadas principais de autovalor positivo da matriz de Gower (sem truncar)
+    para que numerador e denominador da PERMANOVA operem exatamente no mesmo espaço.
+    """
+    n = D.shape[0]
+    D2 = D ** 2
+    media_lin = np.mean(D2, axis=1, keepdims=True)
+    media_col = np.mean(D2, axis=0, keepdims=True)
+    G = -0.5 * (D2 - media_lin - media_col + float(np.mean(D2)))
+
+    vals, vecs = linalg.eigh(G)
+    pos = vals > 1e-10
+    if not np.any(pos):
+        return np.zeros((n, 1), dtype=float), 0.0, 0.0
+    Y = vecs[:, pos] * np.sqrt(vals[pos])[None, :]
+    soma_pos = float(np.sum(vals[pos]))
+    soma_neg = float(np.sum(vals[vals < -1e-10]))
+    return Y, soma_pos, soma_neg
+
+
+def _hopkins_eixos_principais(coords, rng, n_rep, m):
+    X_full = np.asarray(coords, dtype=float)
+    variancias = np.var(X_full, axis=0)
+    ordem = np.argsort(variancias)[::-1]
+    n_eixos = int(np.sum(variancias >= np.mean(variancias)))
+    n_eixos = max(1, min(X_full.shape[1], max(2, min(5, n_eixos))))
+    X = X_full[:, ordem[:n_eixos]]
+
     n, d = X.shape
-    if n < 20 or d < 1:
-        return 0.50
-
-    meds = np.nanmedian(X, axis=0)
-    inds_na = np.where(np.isnan(X))
-    X[inds_na] = np.take(meds, inds_na[1])
-
-    mins = np.min(X, axis=0)
-    maxs = np.max(X, axis=0)
-    amplitudes = maxs - mins
-    cols_var = amplitudes > 1e-9
-    if not np.any(cols_var):
-        return 0.50
-    X = X[:, cols_var]
-    mins = mins[cols_var]
-    maxs = maxs[cols_var]
-    d_eff = X.shape[1]
-
-    m = max(5, min(int(0.15 * n), 60))
-    if n > 1200:
-        idx_sub = rng.choice(n, size=1200, replace=False)
-        X_ref = X[idx_sub]
-    else:
-        X_ref = X
-    n_ref = len(X_ref)
-
+    media_ref = np.mean(X, axis=0)
+    desvio_ref = np.maximum(np.std(X, axis=0), 1e-9)
     valores_h = []
     for _ in range(n_rep):
-        idx_p = rng.choice(n_ref, size=m, replace=False)
-        P = X_ref[idx_p]
-        dist_p = np.sqrt(np.maximum(0.0, np.sum((P[:, None, :] - X_ref[None, :, :]) ** 2, axis=2)))
+        idx_p = rng.choice(n, size=m, replace=False)
+        P = X[idx_p]
+        dist_p = np.sqrt(np.maximum(0.0, np.sum((P[:, None, :] - X[None, :, :]) ** 2, axis=2)))
         dist_p[np.arange(m), idx_p] = np.inf
-        w = np.min(dist_p, axis=1) ** d_eff
+        w = np.min(dist_p, axis=1) ** d
 
-        U = rng.uniform(mins, maxs, size=(m, d_eff))
-        dist_u = np.sqrt(np.maximum(0.0, np.sum((U[:, None, :] - X_ref[None, :, :]) ** 2, axis=2)))
-        u = np.min(dist_u, axis=1) ** d_eff
+        U = rng.normal(media_ref, desvio_ref, size=(m, d))
+        dist_u = np.sqrt(np.maximum(0.0, np.sum((U[:, None, :] - X[None, :, :]) ** 2, axis=2)))
+        u = np.min(dist_u, axis=1) ** d
 
         soma = float(np.sum(u) + np.sum(w))
         if soma > 1e-12:
             valores_h.append(float(np.sum(u) / soma))
+    return (float(np.mean(valores_h)) if valores_h else 0.50), n_eixos
 
-    return float(np.mean(valores_h)) if valores_h else 0.50
+
+def _silhueta_maxima_pam(D, faixa_k):
+    melhor = -1.0
+    for k in faixa_k:
+        if 2 <= k < D.shape[0]:
+            _, rot, _ = fastpam_medoides(D, k, max_iter=25)
+            if len(np.unique(rot)) > 1:
+                melhor = max(melhor, float(silhouette_score(D, rot, metric="precomputed")))
+    return melhor
 
 
-def calcular_concordancia_intragrupo(df_notas, indices_pos, mapa_dim_itens, info_escala):
+def avaliar_tendencia_e_estrutura_grupos(
+    df_escores_base,
+    faixa_k,
+    rng,
+    alpha_sig=0.05,
+    centrar_linhas=False,
+    n_sim_nulo=99,
+    n_max=350,
+):
     """
-    Calcula awg (Brown & Hauenstein), AD_M(j) (Burke & Dunlap) e rwg(j) (James et al.)
-    adaptados dinamicamente à escala [S_min, S_max].
+    Simulação nula unificada (cópula normal multivariada unimodal com as mesmas médias,
+    covariâncias e padrão de ausências da base real, passando por postos -> Gower -> PCoA/PAM).
+    Calcula em um único passe:
+      1. Estatística de Hopkins calibrada contra nuvem única correlacionada.
+      2. Teste direto de existência de clusters pela Silhueta máxima do PAM (sem Bonferroni duplo).
+    """
+    X_base = df_escores_base.reset_index(drop=True)
+    n = len(X_base)
+    if n < 20 or X_base.shape[1] < 2 or not faixa_k:
+        hop_vazio = {"H": None, "H_nulo_medio": None, "p_valor": 1.0, "eixos_usados": 0, "tendencia_significativa": False}
+        est_vazio = {"silhueta_max_obs": None, "silhueta_max_nula_media": None, "silhueta_max_nula_p95": None, "p_valor": 1.0, "grupos_detectados": False}
+        return hop_vazio, est_vazio
+
+    if n > n_max:
+        X_base = X_base.iloc[rng.choice(n, size=n_max, replace=False)].reset_index(drop=True)
+        n = n_max
+
+    m_hop = max(5, min(int(0.12 * n), 50))
+    X_obs = X_base.sub(X_base.mean(axis=1), axis=0) if centrar_linhas else X_base
+
+    D_obs = matriz_distancia_gower_ordinal(X_obs)
+    coords_obs, _ = pcoa_gower(D_obs)
+    h_obs, n_eixos = _hopkins_eixos_principais(coords_obs, rng, n_rep=12, m=m_hop)
+    sil_obs = _silhueta_maxima_pam(D_obs, faixa_k)
+
+    # Parâmetros da nuvem única (sem grupos) a partir de X_base
+    medias = np.nan_to_num(X_base.mean().to_numpy(dtype=float), nan=0.5)
+    cov = np.nan_to_num(X_base.cov(min_periods=8).to_numpy(dtype=float), nan=0.0)
+    vals_c, vecs_c = linalg.eigh(cov)
+    cov_psd = vecs_c @ np.diag(np.maximum(vals_c, 1e-8)) @ vecs_c.T
+    mascara_na = X_base.isna().to_numpy()
+
+    h_nulos = np.empty(n_sim_nulo, dtype=float)
+    sil_nulos = np.empty(n_sim_nulo, dtype=float)
+
+    for b in range(n_sim_nulo):
+        sim = rng.multivariate_normal(medias, cov_psd, size=n)
+        sim[mascara_na[rng.permutation(n)]] = np.nan
+        df_sim = pd.DataFrame(sim, columns=X_base.columns)
+        if centrar_linhas:
+            df_sim = df_sim.sub(df_sim.mean(axis=1), axis=0)
+        D_sim = matriz_distancia_gower_ordinal(df_sim)
+        coords_sim, _ = pcoa_gower(D_sim)
+        h_nulos[b], _ = _hopkins_eixos_principais(coords_sim, rng, n_rep=5, m=m_hop)
+        sil_nulos[b] = _silhueta_maxima_pam(D_sim, faixa_k)
+
+    p_hop = float((np.sum(h_nulos >= h_obs - 1e-12) + 1.0) / (n_sim_nulo + 1.0))
+    p_sil = float((np.sum(sil_nulos >= sil_obs - 1e-12) + 1.0) / (n_sim_nulo + 1.0))
+
+    hop_res = {
+        "H": round(h_obs, 4),
+        "H_nulo_medio": round(float(np.mean(h_nulos)), 4),
+        "p_valor": round(p_hop, 4),
+        "eixos_usados": int(n_eixos),
+        "tendencia_significativa": bool(p_hop < alpha_sig),
+    }
+    est_res = {
+        "silhueta_max_obs": round(sil_obs, 4),
+        "silhueta_max_nula_media": round(float(np.mean(sil_nulos)), 4),
+        "silhueta_max_nula_p95": round(float(np.percentile(sil_nulos, 95)), 4),
+        "p_valor": round(p_sil, 4),
+        "n_simulacoes_nulas": int(n_sim_nulo),
+        "grupos_detectados": bool(p_sil < alpha_sig),
+    }
+    return hop_res, est_res
+
+
+# ==============================================================================
+# ETAPA 3 (CONT.): CONCORDÂNCIA INTRAGRUPO (awg, ADM, rwg(j), ICC1, ICC2)
+# ==============================================================================
+
+def calcular_concordancia_intragrupo(
+    df_notas,
+    indices_pos,
+    mapa_dim_itens,
+    info_escala,
+    corte_concordancia=0.70,
+    criterio="awg_ou_adm",
+):
+    """
+    Calcula awg (Brown & Hauenstein), AD_M(j) (Burke & Dunlap) e rwg(j) uniforme (James et al.).
+    Por padrão ('awg_ou_adm'), protege contra a inflação do rwg(j) uniforme sob assimetria.
     """
     L = info_escala["min"]
     H = info_escala["max"]
@@ -829,16 +1132,12 @@ def calcular_concordancia_intragrupo(df_notas, indices_pos, mapa_dim_itens, info
 
     sub_df = df_notas.iloc[indices_pos]
     por_dimensao = {}
-    lista_awg = []
-    lista_adm = []
-    lista_rwg = []
+    lista_awg, lista_adm, lista_rwg = [], [], []
 
     for dim, cols in mapa_dim_itens.items():
         arr = sub_df[cols].to_numpy(dtype=float)
         J = len(cols)
-        awg_itens = []
-        adm_itens = []
-        var_itens = []
+        awg_itens, adm_itens, var_itens = [], [], []
 
         for j in range(J):
             vj = arr[:, j]
@@ -858,8 +1157,7 @@ def calcular_concordancia_intragrupo(df_notas, indices_pos, mapa_dim_itens, info
             else:
                 s2_max = (((H + L) * media_j - (media_j ** 2) - (H * L)) * nj) / float(nj - 1)
                 if s2_max > 1e-9:
-                    awg_val = 1.0 - (2.0 * s2_j / s2_max)
-                    awg_itens.append(float(np.clip(awg_val, -1.0, 1.0)))
+                    awg_itens.append(float(np.clip(1.0 - (2.0 * s2_j / s2_max), -1.0, 1.0)))
 
         if not adm_itens:
             por_dimensao[dim] = {"awg": None, "adm": None, "rwg_j": None, "homogeneo": False}
@@ -871,7 +1169,13 @@ def calcular_concordancia_intragrupo(df_notas, indices_pos, mapa_dim_itens, info
         r1 = max(0.0, 1.0 - (s2_bar / sigma_eu2))
         rwg_j = float((J * r1) / (J * r1 + (1.0 - r1))) if r1 > 0.0 else 0.0
 
-        homogeneo = bool((awg_dim is not None and awg_dim >= 0.70) or (adm_dim <= corte_adm))
+        if criterio == "awg_apenas":
+            homogeneo = bool(awg_dim is not None and awg_dim >= corte_concordancia)
+        elif criterio == "awg_ou_rwg":
+            homogeneo = bool((awg_dim is not None and awg_dim >= corte_concordancia) or (rwg_j >= corte_concordancia))
+        else:
+            homogeneo = bool((awg_dim is not None and awg_dim >= corte_concordancia) or (adm_dim <= corte_adm))
+
         por_dimensao[dim] = {
             "awg": round(awg_dim, 4) if awg_dim is not None else None,
             "adm": round(adm_dim, 4),
@@ -887,6 +1191,7 @@ def calcular_concordancia_intragrupo(df_notas, indices_pos, mapa_dim_itens, info
     n_dims_homog = sum(1 for v in por_dimensao.values() if v["homogeneo"])
 
     return {
+        "criterio_aplicado": criterio,
         "awg_medio": round(float(np.mean(lista_awg)), 4) if lista_awg else None,
         "adm_medio": round(float(np.mean(lista_adm)), 4) if lista_adm else None,
         "rwg_j_medio": round(float(np.mean(lista_rwg)), 4) if lista_rwg else None,
@@ -897,20 +1202,16 @@ def calcular_concordancia_intragrupo(df_notas, indices_pos, mapa_dim_itens, info
 
 
 def calcular_icc_particao(escores_brutos_df, rotulos_particao):
-    """Calcula ICC(1) e ICC(2) de Bliese (2000) para uma partição (folhas ou clusters)."""
     rotulos = np.asarray(rotulos_particao)
     res_icc = {}
-    icc1_vals = []
-    icc2_vals = []
+    icc1_vals, icc2_vals = [], []
 
     for dim in escores_brutos_df.columns:
         y = escores_brutos_df[dim].to_numpy(dtype=float)
         m = (~np.isnan(y)) & (rotulos != None) & (rotulos != "")  # noqa: E711
-        yv = y[m]
-        gv = rotulos[m]
+        yv, gv = y[m], rotulos[m]
         grupos_unicos, contagens = np.unique(gv, return_counts=True)
-        mascara_g = contagens >= 2
-        grupos_unicos = grupos_unicos[mascara_g]
+        grupos_unicos = grupos_unicos[contagens >= 2]
 
         G = len(grupos_unicos)
         if G < 2:
@@ -918,17 +1219,14 @@ def calcular_icc_particao(escores_brutos_df, rotulos_particao):
             continue
 
         m_g = np.isin(gv, grupos_unicos)
-        yv = yv[m_g]
-        gv = gv[m_g]
+        yv, gv = yv[m_g], gv[m_g]
         N = len(yv)
         if N <= G:
             res_icc[dim] = {"icc1": 0.0, "icc2": 0.0}
             continue
 
         media_geral = float(np.mean(yv))
-        ssb = 0.0
-        ssw = 0.0
-        soma_n2 = 0.0
+        ssb, ssw, soma_n2 = 0.0, 0.0, 0.0
         for g_id in grupos_unicos:
             yg = yv[gv == g_id]
             ng = len(yg)
@@ -955,95 +1253,23 @@ def calcular_icc_particao(escores_brutos_df, rotulos_particao):
     }
 
 
-# ==============================================================================
-# DISTÂNCIA DE GOWER (PODANI) + PCoA + TAMANHOS DE EFEITO (DELTA DE CLIFF)
-# ==============================================================================
-
-def matriz_distancia_gower_ordinal(df_escores):
-    """
-    Distância de Gower com ajuste ordinal de Podani sobre escores dimensionais.
-    Compara pares apenas nas dimensões válidas compartilhadas (sem imputar NaN).
-    """
-    X = df_escores.to_numpy(dtype=float)
-    n, p = X.shape
-    if n <= 1:
-        return np.zeros((n, n), dtype=float)
-
-    Z = np.full_like(X, np.nan)
-    for k in range(p):
-        col = X[:, k]
-        m = ~np.isnan(col)
-        if np.sum(m) >= 2:
-            postos = stats.rankdata(col[m], method="average")
-            r_min, r_max = float(np.min(postos)), float(np.max(postos))
-            amp = r_max - r_min
-            if amp > 1e-9:
-                Z[m, k] = (postos - r_min) / amp
-            else:
-                Z[m, k] = 0.0
-        elif np.sum(m) == 1:
-            Z[m, k] = 0.0
-
-    soma_dist = np.zeros((n, n), dtype=float)
-    soma_pesos = np.zeros((n, n), dtype=float)
-
-    for k in range(p):
-        zk = Z[:, k]
-        valido_k = ~np.isnan(zk)
-        par_valido = np.outer(valido_k, valido_k)
-        zk_zero = np.where(valido_k, zk, 0.0)
-        diff_k = np.abs(zk_zero[:, None] - zk_zero[None, :])
-        soma_dist += np.where(par_valido, diff_k, 0.0)
-        soma_pesos += par_valido.astype(float)
-
-    D = np.divide(soma_dist, np.maximum(soma_pesos, 1.0))
-    sem_intersecao = soma_pesos == 0
-    if np.any(sem_intersecao):
-        med_d = float(np.median(D[~sem_intersecao])) if np.any(~sem_intersecao) else 0.5
-        D[sem_intersecao] = med_d
-    np.fill_diagonal(D, 0.0)
-    return D
+def _delta_cliff_rapido(a, b):
+    av = a[~np.isnan(a)]
+    bv = b[~np.isnan(b)]
+    if len(av) < 2 or len(bv) < 2:
+        return 0.0
+    u_stat, _ = stats.mannwhitneyu(av, bv, alternative="two-sided")
+    return float((2.0 * u_stat) / (len(av) * len(bv)) - 1.0)
 
 
-def pcoa_gower(D, var_alvo=0.98, max_eixos=10):
-    """Extrai Coordenadas Principais (PCoA) euclidianas da matriz de Gower."""
-    n = D.shape[0]
-    D2 = D ** 2
-    media_lin = np.mean(D2, axis=1, keepdims=True)
-    media_col = np.mean(D2, axis=0, keepdims=True)
-    media_tot = float(np.mean(D2))
-    G = -0.5 * (D2 - media_lin - media_col + media_tot)
-
-    vals, vecs = linalg.eigh(G)
-    ordem = np.argsort(vals)[::-1]
-    vals = vals[ordem]
-    vecs = vecs[:, ordem]
-
-    pos = vals > 1e-7
-    if not np.any(pos):
-        return np.zeros((n, 1), dtype=float), G
-    vals_pos = vals[pos]
-    vecs_pos = vecs[:, pos]
-    acum = np.cumsum(vals_pos) / float(np.sum(vals_pos))
-    k_eixos = min(max_eixos, int(np.searchsorted(acum, var_alvo) + 1), len(vals_pos))
-    k_eixos = max(1, k_eixos)
-    coords = vecs_pos[:, :k_eixos] * np.sqrt(vals_pos[:k_eixos])[None, :]
-    return coords, G
-
-
-def delta_cliff_ic(x_grupo, y_resto, rng, n_boot=300):
-    """Calcula Delta de Cliff exato [-1, +1] com IC 95% via bootstrap."""
+def delta_cliff_ic(x_grupo, y_resto, rng, n_boot=250):
     x = x_grupo[~np.isnan(x_grupo)]
     y = y_resto[~np.isnan(y_resto)]
     nx, ny = len(x), len(y)
     if nx < 2 or ny < 2:
         return 0.0, [0.0, 0.0]
 
-    def _calc_delta(a, b):
-        u_stat, _ = stats.mannwhitneyu(a, b, alternative="two-sided")
-        return float((2.0 * u_stat) / (len(a) * len(b)) - 1.0)
-
-    delta_obs = _calc_delta(x, y)
+    delta_obs = _delta_cliff_rapido(x, y)
     if n_boot <= 0:
         return round(delta_obs, 4), [round(delta_obs, 4), round(delta_obs, 4)]
 
@@ -1053,32 +1279,19 @@ def delta_cliff_ic(x_grupo, y_resto, rng, n_boot=300):
     for b in range(n_boot):
         xb = x[rng.integers(0, nx, size=nx)]
         yb = y_ref[rng.integers(0, ny_r, size=ny_r)]
-        boots[b] = _calc_delta(xb, yb)
+        u_b, _ = stats.mannwhitneyu(xb, yb, alternative="two-sided")
+        boots[b] = (2.0 * u_b) / (nx * ny_r) - 1.0
 
     ic_low, ic_high = np.percentile(boots, [2.5, 97.5])
     return round(delta_obs, 4), [round(float(ic_low), 4), round(float(ic_high), 4)]
 
 
 # ==============================================================================
-# ETAPA 4A: VIA SUPERVISIONADA (KRUSKAL/DUNN, PERMANOVA, CTREE E FLORESTA)
+# ETAPA 4A: VIA SUPERVISIONADA (KRUSKAL+BH, PERMANOVA FREEDMAN-LANE, CTREE, RF-CV)
 # ==============================================================================
 
-def _ajuste_holm(p_vals):
-    m = len(p_vals)
-    if m == 0:
-        return []
-    ordem = np.argsort(p_vals)
-    ajustados = np.empty(m, dtype=float)
-    max_ant = 0.0
-    for rank_i, idx_orig in enumerate(ordem):
-        p_corr = min(1.0, p_vals[idx_orig] * (m - rank_i))
-        max_ant = max(max_ant, p_corr)
-        ajustados[idx_orig] = max_ant
-    return ajustados.tolist()
-
-
 def analise_univariada_demografia(escores_bruto_med, df_demo, alpha_sig, rng, n_min_lgpd):
-    """Kruskal-Wallis + epsilon² + Pós-teste de Dunn (Holm) + Delta de Cliff."""
+    """Kruskal-Wallis com FDR global (Benjamini-Hochberg) + Dunn (Holm) + Delta de Cliff."""
     resultados = {}
     for col_d in df_demo.columns:
         resultados[col_d] = {}
@@ -1090,8 +1303,7 @@ def analise_univariada_demografia(escores_bruto_med, df_demo, alpha_sig, rng, n_
         for dim in escores_bruto_med.columns:
             y = escores_bruto_med[dim].to_numpy(dtype=float)
             m = (~np.isnan(y)) & np.isin(grupos_serie, cats_validas)
-            yv = y[m]
-            gv = grupos_serie[m]
+            yv, gv = y[m], grupos_serie[m]
             cats_dim = [c for c in cats_validas if np.sum(gv == c) >= 3]
             if len(cats_dim) < 2:
                 continue
@@ -1110,14 +1322,12 @@ def analise_univariada_demografia(escores_bruto_med, df_demo, alpha_sig, rng, n_
             fator_empate = float(np.sum(cont_empates ** 3 - cont_empates))
             var_dunn_base = ((n_tot * (n_tot + 1.0)) / 12.0) - (fator_empate / (12.0 * max(n_tot - 1.0, 1.0)))
 
-            pares_info = []
-            p_brutos = []
+            pares_info, p_brutos = [], []
             cats_dunn = [c for c in cats_dim if c in cats_exibicao]
             for i in range(len(cats_dunn)):
                 for j in range(i + 1, len(cats_dunn)):
                     c1, c2 = cats_dunn[i], cats_dunn[j]
-                    r1 = postos[gv == c1]
-                    r2 = postos[gv == c2]
+                    r1, r2 = postos[gv == c1], postos[gv == c2]
                     se_ij = math.sqrt(max(var_dunn_base * ((1.0 / len(r1)) + (1.0 / len(r2))), 1e-12))
                     z_ij = abs(float(np.mean(r1) - np.mean(r2))) / se_ij
                     p_ij = float(2.0 * (1.0 - stats.norm.cdf(z_ij)))
@@ -1131,8 +1341,7 @@ def analise_univariada_demografia(escores_bruto_med, df_demo, alpha_sig, rng, n_
                         "ic95_delta": ic_cliff,
                     })
 
-            p_adj = _ajuste_holm(p_brutos)
-            for idx_p, p_corr in enumerate(p_adj):
+            for idx_p, p_corr in enumerate(_ajuste_holm(p_brutos)):
                 pares_info[idx_p]["p_adj_holm"] = round(p_corr, 5)
                 pares_info[idx_p]["significativo"] = bool(p_corr < alpha_sig)
 
@@ -1143,87 +1352,167 @@ def analise_univariada_demografia(escores_bruto_med, df_demo, alpha_sig, rng, n_
                 "kw_stat": round(float(kw_h), 4),
                 "p_value": round(float(kw_p), 5),
                 "epsilon2": round(eps2, 4),
+                "significativo_sem_correcao": bool(kw_p < alpha_sig),
                 "significativo": bool(kw_p < alpha_sig),
                 "medias": medias_grp,
                 "medianas": medianas_grp,
                 "pares_dunn": pares_info,
             }
+
+    chaves = [(c, d) for c in resultados for d in resultados[c]]
+    if chaves:
+        p_bh = ajuste_bh([resultados[c][d]["p_value"] for c, d in chaves])
+        for (c, d), pb in zip(chaves, p_bh):
+            resultados[c][d]["p_bh"] = round(pb, 5)
+            resultados[c][d]["significativo"] = bool(pb < alpha_sig)
     return resultados
 
 
-def permanova_gower(Y_pcoa, traco_total_g, X_design, n_perm, rng):
-    """PERMANOVA (Anderson, 2001) acelerada por projeção QR sobre o espaço de Gower."""
-    n = Y_pcoa.shape[0]
-    Q, _ = linalg.qr(X_design, mode="economic")
-    rank_x = Q.shape[1]
-    df_modelo = rank_x - 1
-    df_res = n - rank_x
-    if df_modelo < 1 or df_res < 2 or traco_total_g <= 1e-12:
-        return {"R2": 0.0, "F": 0.0, "p_value": 1.0, "significativo": False}
+def _projecao_ortonormal(X):
+    """Base ortonormal Qr de posto completo da matriz de desenho X via QR com pivotamento."""
+    Q, R, _ = linalg.qr(X, mode="economic", pivoting=True)
+    diag = np.abs(np.diag(R))
+    posto = int(np.sum(diag > 1e-8 * max(float(diag[0]), 1e-12))) if len(diag) > 0 else 0
+    return Q[:, :posto], posto
 
-    proj_obs = Q.T @ Y_pcoa
-    ss_mod = float(np.sum(proj_obs ** 2))
-    ss_res = max(traco_total_g - ss_mod, 1e-12)
-    r2 = ss_mod / traco_total_g
-    f_obs = (ss_mod / df_modelo) / (ss_res / df_res)
+
+def permanova_parcial_freedman_lane(Y, X_red, X_full, n_perm, rng):
+    """
+    PERMANOVA para o acréscimo de X_full sobre X_red permutando os resíduos do modelo
+    reduzido (Freedman & Lane, 1983), acelerada por identidade de projeção ortonormal.
+    """
+    n = Y.shape[0]
+    Q_red, p_red = _projecao_ortonormal(X_red)
+    Q_full, p_full = _projecao_ortonormal(X_full)
+    df_num = p_full - p_red
+    df_res = n - p_full
+    ss_tot = float(np.sum((Y - Y.mean(axis=0, keepdims=True)) ** 2))
+
+    if df_num < 1 or df_res < 2 or ss_tot <= 1e-12:
+        return {"R2": 0.0, "F": 0.0, "p_value": 1.0, "gl": [int(max(df_num, 0)), int(max(df_res, 0))]}
+
+    def _estatistica_f(Ym):
+        A_full = Q_full.T @ Ym
+        A_red = Q_red.T @ Ym
+        norma_full = float(np.sum(A_full ** 2))
+        norma_red = float(np.sum(A_red ** 2))
+        ss_num = max(0.0, norma_full - norma_red)
+        ss_res = max(1e-12, float(np.sum(Ym ** 2)) - norma_full)
+        return (ss_num / df_num) / (ss_res / df_res), ss_num
+
+    f_obs, ss_num_obs = _estatistica_f(Y)
+    ajuste_red = Q_red @ (Q_red.T @ Y)
+    resid_red = Y - ajuste_red
 
     conta = 0
     for _ in range(n_perm):
-        idx_p = rng.permutation(n)
-        proj_p = Q[idx_p].T @ Y_pcoa
-        ss_p = float(np.sum(proj_p ** 2))
-        ss_res_p = max(traco_total_g - ss_p, 1e-12)
-        f_p = (ss_p / df_modelo) / (ss_res_p / df_res)
+        Y_p = ajuste_red + resid_red[rng.permutation(n)]
+        f_p, _ = _estatistica_f(Y_p)
         if f_p >= f_obs - 1e-12:
             conta += 1
 
     p_val = (conta + 1.0) / (n_perm + 1.0)
     return {
-        "R2": round(float(r2), 4),
+        "R2": round(ss_num_obs / ss_tot, 4),
         "F": round(float(f_obs), 4),
         "p_value": round(float(p_val), 5),
-        "significativo": bool(p_val < 0.05),
+        "gl": [int(df_num), int(df_res)],
     }
 
 
-def executar_permanova_completa(coords_pcoa, G_centrada, df_demo, n_perm, rng):
-    """Testa efeito marginal de cada variável demográfica e interações de 2ª ordem."""
-    n = coords_pcoa.shape[0]
-    traco_tot = float(np.trace(G_centrada))
+def _dummies_str(serie):
+    return pd.get_dummies(serie.astype(str), drop_first=True, dtype=float).to_numpy()
+
+
+def teste_dispersao_grupos(Y, grupos, n_perm, rng):
+    """PERMDISP: testa homogeneidade das dispersões multivariadas em torno dos centroides."""
+    grupos = np.asarray(grupos)
+    cats = np.unique(grupos)
+    if len(cats) < 2:
+        return {"F": 0.0, "p_value": 1.0, "dispersao_heterogenea": False}
+    dist = np.zeros(len(grupos), dtype=float)
+    for c in cats:
+        m = grupos == c
+        if np.sum(m) >= 2:
+            dist[m] = np.sqrt(np.sum((Y[m] - Y[m].mean(axis=0, keepdims=True)) ** 2, axis=1))
+    um = np.ones((len(grupos), 1))
+    X = np.column_stack([um, pd.get_dummies(grupos, drop_first=True, dtype=float).to_numpy()])
+    res = permanova_parcial_freedman_lane(dist[:, None], um, X, min(n_perm, 499), rng)
+    return {
+        "F": res["F"],
+        "p_value": res["p_value"],
+        "dispersao_heterogenea": bool(res["p_value"] < 0.05),
+    }
+
+
+def executar_permanova_completa(Y_euc, df_demo, n_perm, rng, alpha_sig=0.05, n_min_celula=3):
+    """
+    1. Efeito marginal de cada variável + PERMDISP (homogeneidade de dispersão).
+    2. Efeito ajustado Tipo III (controlando simultaneamente pelas demais variáveis).
+    3. Interação de 2ª ordem real (acréscimo sobre o modelo aditivo A + B).
+    """
+    n = Y_euc.shape[0]
+    um = np.ones((n, 1), dtype=float)
+    cols = list(df_demo.columns)
     efeitos_individuais = {}
 
-    cols = list(df_demo.columns)
+    if not cols:
+        return {}, []
+
     for col in cols:
-        X = pd.get_dummies(df_demo[col], drop_first=True, dtype=float).to_numpy()
-        X_des = np.column_stack([np.ones(n), X])
-        efeitos_individuais[col] = permanova_gower(coords_pcoa, traco_tot, X_des, n_perm, rng)
+        d_col = _dummies_str(df_demo[col])
+        X_full = np.column_stack([um, d_col]) if d_col.shape[1] > 0 else um
+        res = permanova_parcial_freedman_lane(Y_euc, um, X_full, n_perm, rng)
+        res["dispersao"] = teste_dispersao_grupos(Y_euc, df_demo[col].astype(str).to_numpy(), n_perm, rng)
+        efeitos_individuais[col] = res
+
+    blocos_dummies = {c: _dummies_str(df_demo[c]) for c in cols}
+    listas_todas = [um] + [blocos_dummies[c] for c in cols if blocos_dummies[c].shape[1] > 0]
+    X_todas = np.column_stack(listas_todas)
+
+    for col in cols:
+        listas_sem = [um] + [blocos_dummies[c] for c in cols if c != col and blocos_dummies[c].shape[1] > 0]
+        X_sem = np.column_stack(listas_sem)
+        efeitos_individuais[col]["ajustado_pelas_demais"] = permanova_parcial_freedman_lane(
+            Y_euc, X_sem, X_todas, n_perm, rng
+        )
+
+    p_marg = _ajuste_holm([efeitos_individuais[c]["p_value"] for c in cols])
+    p_aj = _ajuste_holm([efeitos_individuais[c]["ajustado_pelas_demais"]["p_value"] for c in cols])
+    for c, pm, pa in zip(cols, p_marg, p_aj):
+        efeitos_individuais[c]["p_holm"] = round(pm, 5)
+        efeitos_individuais[c]["significativo"] = bool(pm < alpha_sig)
+        efeitos_individuais[c]["ajustado_pelas_demais"]["p_holm"] = round(pa, 5)
+        efeitos_individuais[c]["ajustado_pelas_demais"]["significativo"] = bool(pa < alpha_sig)
 
     interacoes_2a_ordem = []
     n_perm_int = min(n_perm, 999)
     for i in range(len(cols)):
         for j in range(i + 1, len(cols)):
             c1, c2 = cols[i], cols[j]
-            comb = df_demo[c1].astype(str) + " × " + df_demo[c2].astype(str)
-            conts = comb.value_counts()
-            comb_limpa = comb.where(comb.isin(conts[conts >= 3].index), "__OUTROS__")
-            if comb_limpa.nunique() < 3 or comb_limpa.nunique() > (n // 3):
+            if blocos_dummies[c1].shape[1] == 0 or blocos_dummies[c2].shape[1] == 0:
                 continue
-            X_int = pd.get_dummies(comb_limpa, drop_first=True, dtype=float).to_numpy()
-            X_des = np.column_stack([np.ones(n), X_int])
-            res_int = permanova_gower(coords_pcoa, traco_tot, X_des, n_perm_int, rng)
-            interacoes_2a_ordem.append({
-                "par_variaveis": [c1, c2],
-                **res_int,
-            })
+            comb = df_demo[c1].astype(str) + " × " + df_demo[c2].astype(str)
+            if int(np.sum(comb.value_counts() >= n_min_celula)) < 4:
+                continue
+            X_add = np.column_stack([um, blocos_dummies[c1], blocos_dummies[c2]])
+            X_int = np.column_stack([X_add, _dummies_str(comb)])
+            res_int = permanova_parcial_freedman_lane(Y_euc, X_add, X_int, n_perm_int, rng)
+            interacoes_2a_ordem.append({"par_variaveis": [c1, c2], **res_int})
 
-    interacoes_2a_ordem.sort(key=lambda x: x["R2"], reverse=True)
+    if interacoes_2a_ordem:
+        for x, ph in zip(interacoes_2a_ordem, _ajuste_holm([x["p_value"] for x in interacoes_2a_ordem])):
+            x["p_holm"] = round(ph, 5)
+            x["significativo"] = bool(ph < alpha_sig)
+            x["teste"] = "acrescimo_da_interacao_sobre_modelo_aditivo"
+    interacoes_2a_ordem.sort(key=lambda x: x["p_value"])
     return efeitos_individuais, interacoes_2a_ordem
 
 
 def construir_ctree_multivariada(Y_mat, df_demo, minbucket, alpha_sig, rng, n_perm=999, max_profundidade=4):
     """
     Árvore de Inferência Condicional Multivariada (Hothorn, Hornik & Zeileis, 2006)
-    por testes de permutação com correção de Bonferroni e trava estrita de minbucket (LGPD).
+    com testes de permutação, correção de Šidák 1-(1-p)^m e trava estrita de minbucket (LGPD).
     """
     n_total = len(df_demo)
     rotulos_folha = np.empty(n_total, dtype=object)
@@ -1236,7 +1525,7 @@ def construir_ctree_multivariada(Y_mat, df_demo, minbucket, alpha_sig, rng, n_pe
         id_no = f"N{contador_no[0]}"
         n_no = len(indices)
 
-        if n_no < 2 * minbucket or profundidade >= max_profundidade:
+        if n_no < 2 * minbucket or profundidade >= max_profundidade or df_demo.shape[1] == 0:
             return _registrar_folha(id_no, indices, regras_acum, None, None)
 
         Y_no = Y_mat[indices]
@@ -1254,10 +1543,8 @@ def construir_ctree_multivariada(Y_mat, df_demo, minbucket, alpha_sig, rng, n_pe
             if len(cats) < 2:
                 continue
             soma_total_ord = np.sum(conts)
-            conts_ord = np.sort(conts)[::-1]
-            acum_c = np.cumsum(conts_ord)[:-1]
-            admite_quebra = np.any((acum_c >= minbucket) & ((soma_total_ord - acum_c) >= minbucket))
-            if not admite_quebra:
+            acum_c = np.cumsum(np.sort(conts)[::-1])[:-1]
+            if not np.any((acum_c >= minbucket) & ((soma_total_ord - acum_c) >= minbucket)):
                 continue
 
             mapa_c = {c: i for i, c in enumerate(cats)}
@@ -1269,8 +1556,7 @@ def construir_ctree_multivariada(Y_mat, df_demo, minbucket, alpha_sig, rng, n_pe
             conta_maior = 0
             for _ in range(n_perm):
                 perm_idx = rng.permutation(n_no)
-                ss_perm = float(np.sum((W[perm_idx].T @ Y_pad) ** 2))
-                if ss_perm >= ss_obs - 1e-12:
+                if float(np.sum((W[perm_idx].T @ Y_pad) ** 2)) >= ss_obs - 1e-12:
                     conta_maior += 1
             p_bruto = (conta_maior + 1.0) / (n_perm + 1.0)
             candidatas.append((col, p_bruto, ss_obs, vals_col, cats, conts))
@@ -1281,10 +1567,10 @@ def construir_ctree_multivariada(Y_mat, df_demo, minbucket, alpha_sig, rng, n_pe
         m_testadas = len(candidatas)
         candidatas.sort(key=lambda x: (x[1], -x[2]))
         col_vencedora, p_min, _, vals_venc, cats_venc, conts_venc = candidatas[0]
-        p_bonf = float(1.0 - ((1.0 - p_min) ** m_testadas))
+        p_sidak = float(1.0 - ((1.0 - p_min) ** m_testadas))
 
-        if p_bonf >= alpha_sig:
-            return _registrar_folha(id_no, indices, regras_acum, col_vencedora, p_bonf)
+        if p_sidak >= alpha_sig:
+            return _registrar_folha(id_no, indices, regras_acum, col_vencedora, p_sidak)
 
         melhor_ganho = -1.0
         melhor_esq_cats = None
@@ -1299,16 +1585,14 @@ def construir_ctree_multivariada(Y_mat, df_demo, minbucket, alpha_sig, rng, n_pe
                 if n_esq < minbucket or n_dir < minbucket:
                     continue
                 soma_e = np.sum(somas_cat[idx_esq], axis=0)
-                soma_d = -soma_e
-                ganho = float(np.sum(soma_e ** 2) / n_esq + np.sum(soma_d ** 2) / n_dir)
+                ganho = float(np.sum(soma_e ** 2) / n_esq + np.sum((-soma_e) ** 2) / n_dir)
                 if ganho > melhor_ganho:
                     melhor_ganho = ganho
                     melhor_esq_cats = [cats_venc[i] for i in idx_esq]
         else:
             medias_cat = somas_cat / conts_venc[:, None]
             _, _, vt = linalg.svd(medias_cat - np.mean(medias_cat, axis=0), full_matrices=False)
-            escore_ord = medias_cat @ vt[0]
-            ordem_c = np.argsort(escore_ord)
+            ordem_c = np.argsort(medias_cat @ vt[0])
             for k_corte in range(1, C_num):
                 idx_esq = ordem_c[:k_corte]
                 n_esq = int(np.sum(conts_venc[idx_esq]))
@@ -1316,32 +1600,30 @@ def construir_ctree_multivariada(Y_mat, df_demo, minbucket, alpha_sig, rng, n_pe
                 if n_esq < minbucket or n_dir < minbucket:
                     continue
                 soma_e = np.sum(somas_cat[idx_esq], axis=0)
-                soma_d = -soma_e
-                ganho = float(np.sum(soma_e ** 2) / n_esq + np.sum(soma_d ** 2) / n_dir)
+                ganho = float(np.sum(soma_e ** 2) / n_esq + np.sum((-soma_e) ** 2) / n_dir)
                 if ganho > melhor_ganho:
                     melhor_ganho = ganho
                     melhor_esq_cats = [cats_venc[i] for i in idx_esq]
 
         if not melhor_esq_cats:
-            return _registrar_folha(id_no, indices, regras_acum, col_vencedora, p_bonf)
+            return _registrar_folha(id_no, indices, regras_acum, col_vencedora, p_sidak)
 
         melhor_dir_cats = [c for c in cats_venc if c not in melhor_esq_cats]
         m_esq = np.isin(vals_venc, melhor_esq_cats)
-        idx_esq_linhas = indices[m_esq]
-        idx_dir_linhas = indices[~m_esq]
 
         regra_e = f"{col_vencedora} ∈ [{', '.join(map(str, melhor_esq_cats))}]"
         regra_d = f"{col_vencedora} ∈ [{', '.join(map(str, melhor_dir_cats))}]"
 
-        filho_esq = _particionar_recursivo(idx_esq_linhas, regras_acum + [regra_e], profundidade + 1)
-        filho_dir = _particionar_recursivo(idx_dir_linhas, regras_acum + [regra_d], profundidade + 1)
+        filho_esq = _particionar_recursivo(indices[m_esq], regras_acum + [regra_e], profundidade + 1)
+        filho_dir = _particionar_recursivo(indices[~m_esq], regras_acum + [regra_d], profundidade + 1)
 
         return {
             "id_no": id_no,
             "tipo": "divisao",
             "n": int(n_no),
             "variavel_divisao": col_vencedora,
-            "p_bonferroni": round(p_bonf, 5),
+            "p_ajustado_sidak": round(p_sidak, 5),
+            "p_bonferroni": round(p_sidak, 5),
             "categorias_esquerda": [str(c) for c in melhor_esq_cats],
             "categorias_direita": [str(c) for c in melhor_dir_cats],
             "esquerda": filho_esq,
@@ -1373,52 +1655,86 @@ def construir_ctree_multivariada(Y_mat, df_demo, minbucket, alpha_sig, rng, n_pe
     return arvore_json, folhas_lista, rotulos_folha
 
 
-def importancia_floresta_permutacional(Y_mat, df_demo, minbucket, rng):
-    """Importância por permutação em bloco completo por variável demográfica."""
-    if df_demo.shape[1] == 0 or len(df_demo) < 2 * minbucket:
-        return {}
+def importancia_floresta_permutacional(Y_mat, df_demo, minbucket, rng, n_folds=5, n_rep_perm=10):
+    """
+    Floresta aleatória com importância por permutação em bloco medida FORA da amostra
+    (validação cruzada k-fold), evitando viés para variáveis com mais categorias.
+    """
+    n = len(df_demo)
+    if df_demo.shape[1] == 0 or n < max(2 * minbucket, 5 * n_folds):
+        return {
+            "ranking": {c: 0.0 for c in df_demo.columns},
+            "importancia_absoluta": {c: 0.0 for c in df_demo.columns},
+            "r2_validacao_cruzada": None,
+            "interpretavel": False,
+            "metodo": "floresta_aleatoria_CART_permutacao_bloco_fora_da_amostra",
+        }
 
     X_blocos = {}
     col_inicio = 0
     lista_dummies = []
     for col in df_demo.columns:
-        d_col = pd.get_dummies(df_demo[col], drop_first=False, dtype=float).to_numpy()
+        d_col = pd.get_dummies(df_demo[col].astype(str), drop_first=False, dtype=float).to_numpy()
         lista_dummies.append(d_col)
         X_blocos[col] = (col_inicio, col_inicio + d_col.shape[1])
         col_inicio += d_col.shape[1]
 
     X_full = np.hstack(lista_dummies)
-    rf = RandomForestRegressor(
-        n_estimators=200,
-        min_samples_leaf=max(5, minbucket // 2),
-        max_features="sqrt",
-        oob_score=True,
-        random_state=int(rng.integers(1, 100000)),
-    )
-    rf.fit(X_full, Y_mat)
-    pred_base = rf.predict(X_full)
-    mse_base = float(np.mean((Y_mat - pred_base) ** 2))
+    Y = np.asarray(Y_mat, dtype=float)
+    if Y.ndim == 1:
+        Y = Y[:, None]
+    var_total = float(np.mean(np.sum((Y - Y.mean(axis=0, keepdims=True)) ** 2, axis=1)))
 
-    importancias_brutas = {}
-    n_linhas = len(X_full)
-    for col, (ini, fim) in X_blocos.items():
-        acrescimos = []
-        for _ in range(15):
-            X_perm = X_full.copy()
-            idx_p = rng.permutation(n_linhas)
-            X_perm[:, ini:fim] = X_perm[idx_p, ini:fim]
-            mse_p = float(np.mean((Y_mat - rf.predict(X_perm)) ** 2))
-            acrescimos.append(max(0.0, mse_p - mse_base))
-        importancias_brutas[col] = float(np.mean(acrescimos))
+    dobras = np.array_split(rng.permutation(n), n_folds)
+    soma_mse = 0.0
+    acrescimos = {col: 0.0 for col in X_blocos}
 
-    soma_imp = sum(importancias_brutas.values())
-    if soma_imp > 1e-12:
-        return {k: round(v / soma_imp, 4) for k, v in sorted(importancias_brutas.items(), key=lambda x: x[1], reverse=True)}
-    return {k: 0.0 for k in df_demo.columns}
+    for i_f in range(n_folds):
+        teste = dobras[i_f]
+        treino = np.concatenate([dobras[j] for j in range(n_folds) if j != i_f])
+        rf = RandomForestRegressor(
+            n_estimators=150,
+            min_samples_leaf=max(5, minbucket // 2),
+            max_features="sqrt",
+            random_state=int(rng.integers(1, 100000)),
+        )
+        rf.fit(X_full[treino], Y[treino])
+        X_te, Y_te = X_full[teste], Y[teste]
+        pred_te = rf.predict(X_te).reshape(Y_te.shape)
+        mse_base = float(np.mean(np.sum((Y_te - pred_te) ** 2, axis=1)))
+        soma_mse += mse_base * len(teste)
+
+        for col, (ini, fim) in X_blocos.items():
+            difs = []
+            for _ in range(n_rep_perm):
+                X_perm = X_te.copy()
+                X_perm[:, ini:fim] = X_perm[rng.permutation(len(teste)), ini:fim]
+                pred_p = rf.predict(X_perm).reshape(Y_te.shape)
+                mse_p = float(np.mean(np.sum((Y_te - pred_p) ** 2, axis=1)))
+                difs.append(mse_p - mse_base)
+            acrescimos[col] += float(np.mean(difs)) * len(teste)
+
+    mse_cv = soma_mse / float(n)
+    r2_cv = 1.0 - (mse_cv / max(var_total, 1e-12))
+    imp_abs = {c: (v / float(n)) / max(var_total, 1e-12) for c, v in acrescimos.items()}
+    positivos = {c: max(0.0, v) for c, v in imp_abs.items()}
+    soma_pos = sum(positivos.values())
+    ranking = {
+        c: round(v / soma_pos, 4) if soma_pos > 1e-12 else 0.0
+        for c, v in sorted(positivos.items(), key=lambda x: x[1], reverse=True)
+    }
+
+    return {
+        "ranking": ranking,
+        "importancia_absoluta": {c: round(v, 4) for c, v in sorted(imp_abs.items(), key=lambda x: x[1], reverse=True)},
+        "r2_validacao_cruzada": round(float(r2_cv), 4),
+        "interpretavel": bool(r2_cv > 0.01),
+        "metodo": "floresta_aleatoria_CART_permutacao_bloco_fora_da_amostra",
+    }
 
 
 # ==============================================================================
-# ETAPA 4B: VIA NÃO SUPERVISIONADA (FASTPAM / CLARA, GAP, LPA, RESÍDUOS E ACM)
+# ETAPA 4B: VIA NÃO SUPERVISIONADA (FASTPAM / CLARA, GAP 1-EP, RESÍDUOS LGPD, ACM)
 # ==============================================================================
 
 def fastpam_medoides(D, k, max_iter=100):
@@ -1427,14 +1743,12 @@ def fastpam_medoides(D, k, max_iter=100):
     if k <= 1 or k >= n:
         return np.array([0], dtype=int), np.zeros(n, dtype=int), float(np.sum(D[0]))
 
-    somas_col = np.sum(D, axis=1)
-    m0 = int(np.argmin(somas_col))
+    m0 = int(np.argmin(np.sum(D, axis=1)))
     medoides = [m0]
     d_mais_prox = D[:, m0].copy()
 
     for _ in range(1, k):
-        reducao = np.maximum(0.0, d_mais_prox[:, None] - D)
-        ganhos = np.sum(reducao, axis=0)
+        ganhos = np.sum(np.maximum(0.0, d_mais_prox[:, None] - D), axis=0)
         for ja in medoides:
             ganhos[ja] = -1.0
         novo_m = int(np.argmax(ganhos))
@@ -1446,8 +1760,7 @@ def fastpam_medoides(D, k, max_iter=100):
     for _ in range(max_iter):
         D_med = D[:, medoides]
         ordem_2 = np.argpartition(D_med, kth=1, axis=1)
-        idx_1 = ordem_2[:, 0]
-        idx_2 = ordem_2[:, 1]
+        idx_1, idx_2 = ordem_2[:, 0], ordem_2[:, 1]
         d1 = D_med[np.arange(n), idx_1]
         d2 = D_med[np.arange(n), idx_2]
 
@@ -1456,7 +1769,6 @@ def fastpam_medoides(D, k, max_iter=100):
         mascara_nao_med = np.ones(n, dtype=bool)
         mascara_nao_med[medoides] = False
         candidatos = np.where(mascara_nao_med)[0]
-
         if len(candidatos) == 0:
             break
 
@@ -1477,17 +1789,15 @@ def fastpam_medoides(D, k, max_iter=100):
 
     D_final = D[:, medoides]
     rotulos = np.argmin(D_final, axis=1)
-    custo = float(np.sum(np.min(D_final, axis=1)))
-    return medoides, rotulos, custo
+    return medoides, rotulos, float(np.sum(np.min(D_final, axis=1)))
 
 
 def clara_escalavel(X_escores, k, rng, n_amostras=40):
-    """Versão escalável CLARA para bases acima de 1.000 respondentes."""
+    """CLARA escalável para bases acima de 1.000 respondentes."""
     n = len(X_escores)
     tam_sub = min(n, max(80 + 4 * k, 200))
     melhor_custo = np.inf
-    melhores_medoides = None
-    melhores_rotulos = None
+    melhores_medoides, melhores_rotulos = None, None
 
     df_x = pd.DataFrame(X_escores)
     X_arr = df_x.to_numpy(dtype=float)
@@ -1529,15 +1839,17 @@ def clara_escalavel(X_escores, k, rng, n_amostras=40):
 
 
 def selecionar_pam_otimo(df_escores, D_gower, coords_pcoa, k_min, k_max, n_min_lgpd, rng, k_forcado=None):
-    """Inspeção hierárquica + PAM/CLARA combinando Silhueta, Gap e mínimo LGPD."""
+    """
+    Seleciona k ótimo pela maior Largura Média da Silhueta entre soluções que respeitam n_min_lgpd,
+    reportando k do Agrupamento Hierárquico e k da Estatística Gap (regra de 1 erro-padrão).
+    """
     n = len(df_escores)
     k_teto = min(k_max, max(k_min, n // max(n_min_lgpd, 5)))
     faixa_k = list(range(k_min, k_teto + 1))
 
     k_sugerido_hier = k_min
-    if n <= 1500 and len(faixa_k) > 0:
-        vetor_cond = squareform(D_gower, checks=False)
-        Z_link = linkage(vetor_cond, method="average")
+    if n <= 1500 and faixa_k:
+        Z_link = linkage(squareform(D_gower, checks=False), method="average")
         melhor_sil_h = -1.0
         for kh in faixa_k:
             rot_h = fcluster(Z_link, t=kh, criterion="maxclust") - 1
@@ -1550,9 +1862,7 @@ def selecionar_pam_otimo(df_escores, D_gower, coords_pcoa, k_min, k_max, n_min_l
     B_gap = 20
     mins_p = np.min(coords_pcoa, axis=0)
     maxs_p = np.max(coords_pcoa, axis=0)
-
-    avaliacoes_k = []
-    solucoes = {}
+    avaliacoes_k, solucoes = [], {}
 
     for k in faixa_k:
         if n <= 1000:
@@ -1574,8 +1884,7 @@ def selecionar_pam_otimo(df_escores, D_gower, coords_pcoa, k_min, k_max, n_min_l
         for c_id in range(k):
             pts = coords_pcoa[rotulos == c_id]
             if len(pts) > 1:
-                centro = np.mean(pts, axis=0)
-                wk_obs += float(np.sum((pts - centro) ** 2))
+                wk_obs += float(np.sum((pts - np.mean(pts, axis=0)) ** 2))
         log_wk = math.log(max(wk_obs, 1e-9))
 
         logs_ref = []
@@ -1607,29 +1916,40 @@ def selecionar_pam_otimo(df_escores, D_gower, coords_pcoa, k_min, k_max, n_min_l
         solucoes[k] = (medoides, rotulos, sil_media, sil_amostras)
 
     elegiveis = [av for av in avaliacoes_k if av["respeita_minimo_lgpd"]]
+    nenhum_k_respeita_lgpd = not elegiveis
     if k_forcado in solucoes:
         k_escolhido = int(k_forcado)
     elif elegiveis:
-        elegiveis_ord = sorted(elegiveis, key=lambda x: (x["silhueta_media"] + 0.15 * x["gap_stat"]), reverse=True)
-        k_escolhido = elegiveis_ord[0]["k"]
+        k_escolhido = max(elegiveis, key=lambda x: x["silhueta_media"])["k"]
     else:
-        k_escolhido = avaliacoes_k[0]["k"]
+        k_escolhido = max(avaliacoes_k, key=lambda x: x["silhueta_media"])["k"]
+
+    k_gap_regra = None
+    for i_av in range(len(avaliacoes_k) - 1):
+        a, b = avaliacoes_k[i_av], avaliacoes_k[i_av + 1]
+        if a["gap_stat"] >= b["gap_stat"] - b["gap_se"]:
+            k_gap_regra = a["k"]
+            break
+    if k_gap_regra is None and avaliacoes_k:
+        k_gap_regra = avaliacoes_k[-1]["k"]
 
     med_ot, rot_ot, sil_ot, sil_ind = solucoes[k_escolhido]
 
-    ari_lpa = None
+    ari_gmm = None
     try:
         gmm = GaussianMixture(n_components=k_escolhido, covariance_type="diag", n_init=5, random_state=2026)
-        rot_lpa = gmm.fit_predict(coords_pcoa)
-        ari_lpa = round(float(adjusted_rand_score(rot_ot, rot_lpa)), 4)
+        rot_gmm = gmm.fit_predict(coords_pcoa)
+        ari_gmm = round(float(adjusted_rand_score(rot_ot, rot_gmm)), 4)
     except Exception:
-        ari_lpa = None
+        ari_gmm = None
 
     return {
         "k_otimo": k_escolhido,
         "k_sugerido_hierarquico": k_sugerido_hier,
+        "k_sugerido_gap_1se": k_gap_regra,
+        "nenhum_k_respeita_minimo_lgpd": nenhum_k_respeita_lgpd,
         "silhueta_media": round(sil_ot, 4),
-        "ari_vs_lpa_sensibilidade": ari_lpa,
+        "ari_vs_mistura_gaussiana_pcoa": ari_gmm,
         "curva_selecao_k": avaliacoes_k,
         "medoides_indices": med_ot,
         "rotulos": rot_ot,
@@ -1637,10 +1957,19 @@ def selecionar_pam_otimo(df_escores, D_gower, coords_pcoa, k_min, k_max, n_min_l
     }
 
 
-def cruzar_clusters_demografia_e_acm(rotulos_cluster, df_demo, rng):
-    """Cruza clusters com demografia (Fisher/MC, V de Cramér, Haberman) e gera mapa ACM."""
+def cruzar_clusters_demografia_e_acm(rotulos_cluster, df_demo, rng, n_min_lgpd=10, alpha_sig=0.05):
+    """
+    Cruza clusters com demografia (Fisher/MC + FDR Benjamini-Hochberg + Haberman) e gera ACM.
+    Proteção LGPD dupla:
+    - Suprime na tabela exposta contagens e valores exatos de z em células com 1..n_min_lgpd-1 pessoas
+      (impedindo inversão algébrica da contagem).
+    - Preserva marcadores qualitativos por faixa de significância ('z >= 1.96' / 'z >= 2.58') quando
+      TANTO o cluster quanto o total marginal da categoria demográfica possuem >= n_min_lgpd pessoas,
+      evitando classificar falsamente clusters identitários como 'ilhas ocultas'.
+    """
     nomes_clusters = np.array([f"C{r + 1}" for r in rotulos_cluster])
     cruzamentos = {}
+    candidatos_marcadores = {f"C{r + 1}": [] for r in np.unique(rotulos_cluster)}
 
     for col in df_demo.columns:
         tab_df = pd.crosstab(pd.Series(nomes_clusters, name="Cluster"), df_demo[col])
@@ -1651,28 +1980,73 @@ def cruzar_clusters_demografia_e_acm(rotulos_cluster, df_demo, rng):
         s_lin = tab.sum(axis=1, keepdims=True)
         s_col = tab.sum(axis=0, keepdims=True)
         esp = (s_lin @ s_col) / max(n_tot, 1.0)
-        prop_lin = 1.0 - (s_lin / max(n_tot, 1.0))
-        prop_col = 1.0 - (s_col / max(n_tot, 1.0))
-        denom = np.sqrt(np.maximum(esp * (prop_lin @ prop_col), 1e-12))
+        denom = np.sqrt(np.maximum(esp * ((1.0 - s_lin / max(n_tot, 1.0)) @ (1.0 - s_col / max(n_tot, 1.0))), 1e-12))
         z_haberman = (tab - esp) / denom
 
-        residuos_dict = {}
-        contagens_dict = {}
+        residuos_expostos = {}
+        contagens_expostas = {}
+        n_suprimidas = 0
+
         for i_r, nome_c in enumerate(tab_df.index):
-            residuos_dict[str(nome_c)] = {}
-            contagens_dict[str(nome_c)] = {}
+            nome_c_str = str(nome_c)
+            tot_cluster = int(s_lin[i_r, 0])
+            residuos_expostos[nome_c_str] = {}
+            contagens_expostas[nome_c_str] = {}
+
             for j_c, cat_d in enumerate(tab_df.columns):
-                residuos_dict[str(nome_c)][str(cat_d)] = round(float(z_haberman[i_r, j_c]), 3)
-                contagens_dict[str(nome_c)][str(cat_d)] = int(tab[i_r, j_c])
+                cat_d_str = str(cat_d)
+                tot_cat_marginal = int(s_col[0, j_c])
+                c_val = int(tab[i_r, j_c])
+                z_val = float(z_haberman[i_r, j_c])
+
+                suprimir_celula = (0 < c_val < n_min_lgpd) or (tot_cat_marginal < n_min_lgpd) or (tot_cluster < n_min_lgpd)
+                if suprimir_celula:
+                    residuos_expostos[nome_c_str][cat_d_str] = None
+                    contagens_expostas[nome_c_str][cat_d_str] = None
+                    if c_val > 0:
+                        n_suprimidas += 1
+                else:
+                    residuos_expostos[nome_c_str][cat_d_str] = round(z_val, 3)
+                    contagens_expostas[nome_c_str][cat_d_str] = c_val
+
+                # Registra marcador candidato apenas se ambos os totais marginais respeitam a LGPD
+                if tot_cluster >= n_min_lgpd and tot_cat_marginal >= n_min_lgpd and z_val >= 1.96:
+                    faixa = "z >= 2.58 (p < 0.01)" if z_val >= 2.58 else "z >= 1.96 (p < 0.05)"
+                    candidatos_marcadores.setdefault(nome_c_str, []).append({
+                        "variavel": col,
+                        "categoria": cat_d_str,
+                        "z_haberman": round(z_val, 3) if c_val >= n_min_lgpd else None,
+                        "faixa_significancia": faixa,
+                        "celula_suprimida_lgpd": bool(c_val < n_min_lgpd),
+                        "_z_ordem": z_val,
+                    })
 
         cruzamentos[col] = {
             "p_value": round(p_val, 5),
             "v_cramer": round(v_cramer, 4),
             "chi2": round(chi2, 4),
-            "significativo": bool(p_val < 0.05),
-            "contagens": contagens_dict,
-            "residuos_ajustados_haberman": residuos_dict,
+            "significativo_sem_correcao": bool(p_val < alpha_sig),
+            "significativo": bool(p_val < alpha_sig),
+            "celulas_suprimidas_lgpd": n_suprimidas,
+            "contagens": contagens_expostas,
+            "residuos_ajustados_haberman": residuos_expostos,
         }
+
+    if cruzamentos:
+        chaves_cr = list(cruzamentos.keys())
+        for c_cr, pb in zip(chaves_cr, ajuste_bh([cruzamentos[c]["p_value"] for c in chaves_cr])):
+            cruzamentos[c_cr]["p_bh"] = round(pb, 5)
+            cruzamentos[c_cr]["significativo"] = bool(pb < alpha_sig)
+
+    # Filtra marcadores mantendo apenas variáveis cujo cruzamento global passou no FDR (p_bh < alpha_sig)
+    marcadores_validados = {}
+    for nome_c_str, lista_m in candidatos_marcadores.items():
+        filtrados = [
+            {k: v for k, v in m.items() if k != "_z_ordem"}
+            for m in sorted(lista_m, key=lambda x: x["_z_ordem"], reverse=True)
+            if cruzamentos.get(m["variavel"], {}).get("significativo", False)
+        ]
+        marcadores_validados[nome_c_str] = filtrados
 
     mapa_acm = {"inercia_explicada": [0.0, 0.0], "pontos": []}
     try:
@@ -1692,16 +2066,18 @@ def cruzar_clusters_demografia_e_acm(rotulos_cluster, df_demo, rng):
             coords_col = (vt[:n_eixos].T * s_vals[:n_eixos][None, :]) / np.sqrt(np.maximum(c_m.T, 1e-12))
 
             pontos_acm = []
+            freq_cols = Z_ind.sum(axis=0).to_numpy()
             for idx_c, rotulo_completo in enumerate(Z_ind.columns):
+                if freq_cols[idx_c] < n_min_lgpd:
+                    continue
                 var_origem, cat_nome = rotulo_completo.split("::", 1)
-                x_c = float(coords_col[idx_c, 0])
-                y_c = float(coords_col[idx_c, 1]) if n_eixos > 1 else 0.0
                 pontos_acm.append({
                     "variavel": var_origem,
                     "categoria": cat_nome,
                     "tipo": "cluster" if var_origem == "Cluster_Percepcao" else "demografia",
-                    "x": round(x_c, 4),
-                    "y": round(y_c, 4),
+                    "n_categoria": int(freq_cols[idx_c]),
+                    "x": round(float(coords_col[idx_c, 0]), 4),
+                    "y": round(float(coords_col[idx_c, 1]) if n_eixos > 1 else 0.0, 4),
                 })
             mapa_acm = {
                 "inercia_explicada": [
@@ -1713,15 +2089,15 @@ def cruzar_clusters_demografia_e_acm(rotulos_cluster, df_demo, rng):
     except Exception:
         pass
 
-    return cruzamentos, mapa_acm
+    return cruzamentos, marcadores_validados, mapa_acm
 
 
 # ==============================================================================
-# ETAPA 5: ESTABILIDADE BOOTSTRAP DE JACCARD (clusterboot) E HOMOLOGAÇÃO
+# ETAPA 5: ESTABILIDADE (BOOTSTRAP PAM + SUBAMOSTRAGEM CTREE) E HOMOLOGAÇÃO
 # ==============================================================================
 
-def bootstrap_jaccard_pam(D_gower, rotulos_orig, k, rng, n_boot=500):
-    """Reamostragem bootstrap (Hennig, 2007 - clusterboot) sobre D_gower."""
+def bootstrap_jaccard_pam(D_gower, rotulos_orig, k, rng, n_boot=300):
+    """Estabilidade bootstrap (Hennig, 2007 - clusterboot) indexando D_gower."""
     n = D_gower.shape[0]
     n_boot_efetivo = min(n_boot, 200) if n > 1000 else n_boot
 
@@ -1744,31 +2120,42 @@ def bootstrap_jaccard_pam(D_gower, rotulos_orig, k, rng, n_boot=500):
             for set_b in conjuntos_boot:
                 uniao = len(set_orig | set_b)
                 if uniao > 0:
-                    j_val = len(set_orig & set_b) / float(uniao)
-                    if j_val > melhor_j:
-                        melhor_j = j_val
+                    melhor_j = max(melhor_j, len(set_orig & set_b) / float(uniao))
             jaccards_acum[c_orig].append(melhor_j)
 
-    return {
-        c: round(float(np.mean(vals)), 4) if vals else 0.0
-        for c, vals in jaccards_acum.items()
-    }
+    return {c: round(float(np.mean(vals)), 4) if vals else 0.0 for c, vals in jaccards_acum.items()}
 
 
-def bootstrap_estabilidade_folhas_ctree(Y_mat, df_demo, folhas_orig, minbucket, alpha_sig, rng, n_boot=150):
-    """Estabilidade estrutural por Jaccard das folhas da árvore condicional."""
+def subamostragem_estabilidade_folhas_ctree(
+    Y_mat,
+    df_demo,
+    folhas_orig,
+    minbucket,
+    alpha_sig,
+    rng,
+    n_sub=120,
+    fracao=0.80,
+):
+    """
+    Estabilidade estrutural por Jaccard das folhas da CTree via SUBAMOSTRAGEM SEM REPOSIÇÃO.
+    Escalona minbucket proporcionalmente à fração na subamostra (mín. 5) para não inviabilizar
+    matematicamente folhas legítimas próximas ao limite n_min_lgpd.
+    """
     n = len(df_demo)
-    n_b_efetivo = min(n_boot, 120) if n <= 600 else 60
+    n_b_efetivo = min(n_sub, 120) if n <= 600 else 60
+    minbucket_sub = max(5, int(math.floor(minbucket * fracao)))
+    tam = max(2 * minbucket_sub, int(round(fracao * n)))
+
     jaccards_folhas = {f["id_folha"]: [] for f in folhas_orig}
     sets_orig_full = {f["id_folha"]: set(f["indices_internos"]) for f in folhas_orig}
 
     for _ in range(n_b_efetivo):
-        amostra = rng.integers(0, n, size=n)
+        amostra = rng.choice(n, size=min(n, tam), replace=False)
         unicos = set(amostra.tolist())
         Y_b = Y_mat[amostra]
         demo_b = df_demo.iloc[amostra].reset_index(drop=True)
         _, folhas_b, _ = construir_ctree_multivariada(
-            Y_b, demo_b, minbucket=minbucket, alpha_sig=alpha_sig, rng=rng, n_perm=199, max_profundidade=4
+            Y_b, demo_b, minbucket=minbucket_sub, alpha_sig=alpha_sig, rng=rng, n_perm=199, max_profundidade=4
         )
         sets_boot = [set(amostra[fb["indices_internos"]].tolist()) for fb in folhas_b]
 
@@ -1780,15 +2167,39 @@ def bootstrap_estabilidade_folhas_ctree(Y_mat, df_demo, folhas_orig, minbucket, 
             for sb in sets_boot:
                 uniao = len(s_orig_in_boot | sb)
                 if uniao > 0:
-                    jv = len(s_orig_in_boot & sb) / float(uniao)
-                    if jv > melhor_j:
-                        melhor_j = jv
+                    melhor_j = max(melhor_j, len(s_orig_in_boot & sb) / float(uniao))
             jaccards_folhas[id_f].append(melhor_j)
 
-    return {
-        id_f: round(float(np.mean(vals)), 4) if vals else 0.0
-        for id_f, vals in jaccards_folhas.items()
-    }
+    return {id_f: round(float(np.mean(vals)), 4) if vals else 0.0 for id_f, vals in jaccards_folhas.items()}
+
+
+def calcular_separacao_vizinho_clusters(escores_df, rotulos, k):
+    """
+    Para cada cluster c, mede o maior |Delta de Cliff| dimensional contra cada outro cluster
+    e toma o MÍNIMO entre os rivais (separação em relação ao cluster vizinho mais próximo).
+    Garante que clusters intermediários legítimos (k >= 3) não sejam penalizados pela média dos extremos,
+    ao mesmo tempo em que reprova pares de clusters redundantes/indistintos.
+    """
+    if k <= 1:
+        return {0: 0.0}
+    separacoes = {}
+    arr_dims = {dim: escores_df[dim].to_numpy(dtype=float) for dim in escores_df.columns}
+
+    for cid in range(k):
+        m_c = rotulos == cid
+        dist_rivais = []
+        for outro in range(k):
+            if outro == cid:
+                continue
+            m_o = rotulos == outro
+            max_d_par = 0.0
+            for y_dim in arr_dims.values():
+                d_val = abs(_delta_cliff_rapido(y_dim[m_c], y_dim[m_o]))
+                if d_val > max_d_par:
+                    max_d_par = d_val
+            dist_rivais.append(max_d_par)
+        separacoes[cid] = round(float(min(dist_rivais)) if dist_rivais else 0.0, 4)
+    return separacoes
 
 
 def perfilar_grupo_escala_original(
@@ -1801,7 +2212,6 @@ def perfilar_grupo_escala_original(
     info_escala,
     rng,
 ):
-    """Descreve o grupo candidato na escala original e calcula Delta de Cliff vs. restante."""
     n_total = len(df_notas)
     mascara_grp = np.zeros(n_total, dtype=bool)
     mascara_grp[indices_pos] = True
@@ -1858,7 +2268,7 @@ def perfilar_grupo_escala_original(
 
 
 # ==============================================================================
-# ORQUESTRADORES DE FASE 1 (DIAGNÓSTICO) E FASE 2 (AGRUPAMENTOS E HOMOLOGAÇÃO)
+# ORQUESTRADORES: FASE 1 (DIAGNÓSTICO) E FASE 2 (AGRUPAMENTOS E HOMOLOGAÇÃO)
 # ==============================================================================
 
 def executar_fase1_diagnostico(payload_json):
@@ -1869,7 +2279,7 @@ def executar_fase1_diagnostico(payload_json):
     opcoes = parametrizar_opcoes(dados_entrada.get("opcoes") or {})
 
     rng = np.random.default_rng(int(opcoes["semente"]))
-    emitir_progresso("Etapa 1/2: Lendo escalas, desconsiderando não aplicáveis e preparando demografia...", 35)
+    emitir_progresso("Etapa 1/2: Validando escala, auditando ausências e preparando demografia...", 35)
 
     df_bruto = pd.DataFrame(registros)
     if df_bruto.empty:
@@ -1890,7 +2300,7 @@ def executar_fase1_diagnostico(payload_json):
     if not cols_dim_todas:
         raise ValueError("Nenhuma coluna foi associada a dimensões do clima no mapeamento.")
 
-    # 1. Codificação pura: notas válidas [S_min..S_max] ou np.nan (respostas fora da escala já desconsideradas)
+    # 1. Codificação limpa (apenas notas válidas da escala ou NaN; sem clip para números fora da escala)
     df_notas_todas, mascaras_ausencia, info_escala = codificar_itens_escala_dinamica(
         df_bruto, cols_dim_todas, itens_invertidos, opcoes.get("escalaConfig")
     )
@@ -1905,26 +2315,27 @@ def executar_fase1_diagnostico(payload_json):
         int(opcoes["n_min_lgpd"]),
     )
 
-    # 3. Filtro de retenção de respondentes: avalia apenas brancos acidentais (sem penalizar "Não se aplica")
+    # 3. Retenção de respondentes: penaliza APENAS brancos acidentais + erros fora da escala
+    # (NUNCA expulsa estagiários/terceirizados por excesso legítimo de "Não se aplica"!)
     n_itens_total = len(cols_dim_todas)
-    taxa_branco_resp = mascaras_ausencia["branco"].sum(axis=1) / float(n_itens_total)
-    tem_minimo_respostas = df_notas_todas.notna().sum(axis=1) >= 2
+    omissoes_nao_estruturais = mascaras_ausencia["branco"] | mascaras_ausencia["fora_escala"]
+    taxa_branco_resp = omissoes_nao_estruturais.sum(axis=1) / float(n_itens_total)
+    tem_minimo_respostas = df_notas_todas.notna().sum(axis=1) >= int(opcoes["min_respostas_validas_resp"])
     mascara_resp_validos = (taxa_branco_resp <= float(opcoes["corte_branco_resp"])) & tem_minimo_respostas
 
     df_notas_ret = df_notas_todas.loc[mascara_resp_validos].reset_index(drop=True)
     df_demo_ret = df_demo.loc[mascara_resp_validos].reset_index(drop=True)
-    df_bruto_ret = df_bruto.loc[mascara_resp_validos].reset_index(drop=True)
     masks_ret = {
         k: m_df.loc[mascara_resp_validos].reset_index(drop=True)
         for k, m_df in mascaras_ausencia.items()
     }
     n_ret = len(df_notas_ret)
 
-    emitir_progresso("Etapa 1/2: Auditando incidência de 'Não se aplica' por grupo demográfico...", 55)
+    emitir_progresso("Etapa 1/2: Auditando alcance do instrumento ('Não se aplica') com controle FDR...", 55)
 
-    # 4. Auditoria por item (descritiva ordinal das notas válidas + registro informativo das desconsideradas)
+    # 4. Auditoria item a item + associação de "Não se aplica" / "Não sei" com demografia (com FDR)
     auditoria_itens = {}
-    associacoes_ausencia = []
+    candidatos_assoc_ausencia = []
     itens_acima_corte_na = []
     corte_fav = info_escala["corte_favoravel"]
 
@@ -1935,16 +2346,21 @@ def executar_fase1_diagnostico(payload_json):
             m_ns = masks_ret["nao_sei"][col].to_numpy(dtype=bool)
             m_pn = masks_ret["prefiro_nao"][col].to_numpy(dtype=bool)
             m_br = masks_ret["branco"][col].to_numpy(dtype=bool)
-            m_val = ~np.isnan(arr_val)
+            m_fo = masks_ret["fora_escala"][col].to_numpy(dtype=bool)
+            m_tot_na = masks_ret["total_desconsiderado"][col].to_numpy(dtype=bool)
+            m_val = ~m_tot_na
 
             tx_na = float(np.mean(m_na)) if n_ret > 0 else 0.0
             tx_ns = float(np.mean(m_ns)) if n_ret > 0 else 0.0
             tx_br = float(np.mean(m_br)) if n_ret > 0 else 0.0
+            tx_fo = float(np.mean(m_fo)) if n_ret > 0 else 0.0
+            tx_tot = float(np.mean(m_tot_na)) if n_ret > 0 else 0.0
+
             if tx_na > float(opcoes["corte_na_item"]):
                 itens_acima_corte_na.append(col)
 
             vals = arr_val[m_val]
-            dist_freq = {str(int(c) if c.is_integer() else c): int(np.sum(vals == c)) for c in info_escala["categorias"]}
+            dist_freq = {str(int(c) if float(c).is_integer() else c): int(np.sum(vals == c)) for c in info_escala["categorias"]}
             if len(vals) > 0:
                 q25, q75 = np.percentile(vals, [25, 75])
                 mediana_i = float(np.median(vals))
@@ -1957,12 +2373,15 @@ def executar_fase1_diagnostico(payload_json):
             auditoria_itens[col] = {
                 "dimensao": dim,
                 "n_validos": int(len(vals)),
-                "n_desconsiderados_total": int(n_ret - len(vals)),
+                "n_desconsiderados_total": int(np.sum(m_tot_na)),
+                "n_fora_da_escala": int(np.sum(m_fo)),
                 "taxa_nao_se_aplica": round(tx_na, 4),
                 "taxa_nao_sei": round(tx_ns, 4),
                 "taxa_branco": round(tx_br, 4),
                 "taxa_prefiro_nao": round(float(np.mean(m_pn)), 4) if n_ret > 0 else 0.0,
-                "sugerido_excluir_agrupamento": bool(tx_na > float(opcoes["corte_na_item"])),
+                "taxa_fora_escala": round(tx_fo, 4),
+                "taxa_na_total": round(tx_tot, 4),
+                "alerta_excesso_na": bool(tx_na > float(opcoes["corte_na_item"])),
                 "mediana": mediana_i,
                 "iiq": iiq_i,
                 "media_referencia": media_i,
@@ -1975,23 +2394,31 @@ def executar_fase1_diagnostico(payload_json):
                 for col_d in cols_demo:
                     tab_aus = pd.crosstab(pd.Series(m_aus_info), df_demo_ret[col_d]).to_numpy(dtype=float)
                     p_aus, v_aus, _ = teste_associacao_contingencia(tab_aus, rng, n_sim=999)
-                    if p_aus < float(opcoes["alpha_sig"]):
-                        taxas_por_cat = {}
-                        for cat_nome, grp_idx in df_demo_ret.groupby(col_d).groups.items():
-                            if len(grp_idx) >= int(opcoes["n_min_lgpd"]):
-                                taxas_por_cat[str(cat_nome)] = round(float(np.mean(m_aus_info[list(grp_idx)])), 4)
-                        associacoes_ausencia.append({
-                            "item": col,
-                            "dimensao": dim,
-                            "variavel_demo": col_d,
-                            "p_value": round(p_aus, 5),
-                            "v_cramer": round(v_aus, 4),
-                            "taxa_desconsiderada_por_grupo": taxas_por_cat,
-                        })
+                    taxas_por_cat = {}
+                    for cat_nome, grp_idx in df_demo_ret.groupby(col_d).groups.items():
+                        if len(grp_idx) >= int(opcoes["n_min_lgpd"]):
+                            taxas_por_cat[str(cat_nome)] = round(float(np.mean(m_aus_info[list(grp_idx)])), 4)
+                    candidatos_assoc_ausencia.append({
+                        "item": col,
+                        "dimensao": dim,
+                        "variavel_demo": col_d,
+                        "p_value": round(p_aus, 5),
+                        "v_cramer": round(v_aus, 4),
+                        "taxa_desconsiderada_por_grupo": taxas_por_cat,
+                    })
+
+    associacoes_ausencia = []
+    if candidatos_assoc_ausencia:
+        p_bh_aus = ajuste_bh([a["p_value"] for a in candidatos_assoc_ausencia])
+        for a, pb in zip(candidatos_assoc_ausencia, p_bh_aus):
+            a["p_bh"] = round(pb, 5)
+            if pb < float(opcoes["alpha_sig"]):
+                associacoes_ausencia.append(a)
+        associacoes_ausencia.sort(key=lambda a: a["p_bh"])
 
     emitir_progresso("Etapa 2/2: Validando dimensões oficiais (Policórica, Ômega, Mokken e DIF)...", 80)
 
-    # 5. Validação psicométrica bloco a bloco sobre df_notas_ret (apenas notas válidas e NaN)
+    # 5. Validação psicométrica bloco a bloco
     psicometria_dimensoes = {}
     todos_alertas_inversao = []
     for dim, cols_b in mapa_dim_itens.items():
@@ -2002,8 +2429,9 @@ def executar_fase1_diagnostico(payload_json):
 
     alertas_dif = testar_dif_itens(df_notas_ret, mapa_dim_itens, df_demo_ret, float(opcoes["alpha_sig"]))
 
+    # Mantém 'registros_originais' (pré-filtro) para permitir relaxar cortes ou trocar escala na Fase 2
     ESTADO_SESSAO = {
-        "df_bruto_ret": df_bruto_ret,
+        "registros_originais": registros,
         "df_notas_ret": df_notas_ret,
         "df_demo_ret": df_demo_ret,
         "mapeamento": mapeamento,
@@ -2021,11 +2449,18 @@ def executar_fase1_diagnostico(payload_json):
         "itens_acima_corte_na": itens_acima_corte_na,
     }
 
+    cats_abaixo_fusao = {
+        c: info["categorias_abaixo_fusao"]
+        for c, info in auditoria_demo.items()
+        if info["categorias_abaixo_fusao"]
+    }
+
     resumo_diagnostico = {
         "meta_fase1": {
             "n_bruto": len(df_bruto),
             "n_retido": n_ret,
-            "n_excluidos_por_branco": int(len(df_bruto) - n_ret),
+            "n_excluidos_por_branco_ou_erro": int(len(df_bruto) - n_ret),
+            "corte_branco_respondente": float(opcoes["corte_branco_resp"]),
             "n_dimensoes": len(mapa_dim_itens),
             "n_afirmativas": n_itens_total,
             "n_variaveis_demograficas": len(cols_demo),
@@ -2033,24 +2468,29 @@ def executar_fase1_diagnostico(payload_json):
         "escala_detectada": info_escala,
         "auditoria_demografica": auditoria_demo,
         "auditoria_ausencias": {
-            "itens_sugeridos_excluir_agrupamento": itens_acima_corte_na,
+            "itens_alerta_excesso_na": itens_acima_corte_na,
+            "excluir_automaticamente_ativo": bool(opcoes["excluirItensAcimaCorteNA"]),
             "associacoes_significativas_na_demografia": associacoes_ausencia,
             "itens": auditoria_itens,
         },
         "psicometria_dimensoes": psicometria_dimensoes,
         "alertas_revisao_humana": {
+            "requer_confirmacao_escala": info_escala["requer_confirmacao_usuario"],
+            "numeros_fora_da_escala": info_escala["avisos_fora_da_escala"],
+            "tokens_texto_nao_reconhecidos": info_escala["tokens_nao_reconhecidos"],
+            "colunas_menos_10pct_validos": info_escala["colunas_menos_10pct_validos"],
             "possiveis_itens_nao_invertidos": todos_alertas_inversao,
             "itens_excesso_nao_se_aplica": itens_acima_corte_na,
-            "categorias_demograficas_abaixo_fusao": {
-                c: info["categorias_abaixo_fusao"]
-                for c, info in auditoria_demo.items()
-                if info["categorias_abaixo_fusao"]
-            },
+            "categorias_demograficas_abaixo_fusao": cats_abaixo_fusao,
             "alertas_dif": alertas_dif,
             "requer_atencao": bool(
-                todos_alertas_inversao
+                info_escala["requer_confirmacao_usuario"]
+                or info_escala["avisos_fora_da_escala"]
+                or info_escala["tokens_nao_reconhecidos"]
+                or info_escala["colunas_menos_10pct_validos"]
+                or todos_alertas_inversao
                 or itens_acima_corte_na
-                or any(info["categorias_abaixo_fusao"] for info in auditoria_demo.values())
+                or cats_abaixo_fusao
             ),
         },
         "parametros_atuais": opcoes,
@@ -2068,13 +2508,19 @@ def executar_fase2_agrupamentos(payload_json):
         novas_op = entrada["opcoes"]
         mudou_base = any(
             k in novas_op and novas_op[k] is not None
-            for k in ("escalaConfig", "itensInvertidosExtras", "fusoesDemograficas", "corte_branco_resp")
+            for k in (
+                "escalaConfig",
+                "itensInvertidosExtras",
+                "fusoesDemograficas",
+                "corte_branco_resp",
+                "min_respostas_validas_resp",
+            )
         )
         op_mescladas = parametrizar_opcoes({**ESTADO_SESSAO["opcoes"], **novas_op})
         ESTADO_SESSAO["opcoes"] = op_mescladas
         if mudou_base:
             re_payload = {
-                "dados": ESTADO_SESSAO["df_bruto_ret"].to_dict(orient="records"),
+                "dados": ESTADO_SESSAO["registros_originais"],
                 "mapeamento": ESTADO_SESSAO["mapeamento"],
                 "opcoes": op_mescladas,
             }
@@ -2086,11 +2532,20 @@ def executar_fase2_agrupamentos(payload_json):
     info_escala = ESTADO_SESSAO["info_escala"]
     s_min, s_max = info_escala["min"], info_escala["max"]
     n_min_lgpd = int(opcoes["n_min_lgpd"])
+    alpha_sig = float(opcoes["alpha_sig"])
+    corte_awg = float(opcoes["corte_awg"])
+    criterio_conc = str(opcoes["criterioConcordancia"])
 
-    if "itensExcluidos" in (entrada.get("opcoes") or {}):
-        itens_excluidos = set(opcoes.get("itensExcluidos") or [])
-    else:
+    # Seleção de itens excluídos: decisão explícita do analista > flag de auto-exclusão > nenhum
+    op_enviadas = entrada.get("opcoes") or {}
+    if op_enviadas.get("itensExcluidos") is not None:
+        itens_excluidos = set(op_enviadas["itensExcluidos"])
+    elif opcoes.get("itensExcluidos") is not None:
+        itens_excluidos = set(opcoes["itensExcluidos"])
+    elif bool(opcoes.get("excluirItensAcimaCorteNA")):
         itens_excluidos = set(ESTADO_SESSAO["itens_acima_corte_na"])
+    else:
+        itens_excluidos = set()
 
     mapa_dim_ativos = {}
     for dim, cols in ESTADO_SESSAO["mapa_dim_itens"].items():
@@ -2099,15 +2554,13 @@ def executar_fase2_agrupamentos(payload_json):
             mapa_dim_ativos[dim] = ativos
 
     if not mapa_dim_ativos:
-        raise ValueError("Todas as afirmativas foram excluídas do agrupamento. Relaxe o corte de 'Não se aplica'.")
+        raise ValueError("Todas as afirmativas foram excluídas do agrupamento. Revise a lista de exclusão.")
 
     cols_ativas = [c for cols in mapa_dim_ativos.values() for c in cols]
 
-    emitir_progresso("Etapa 2/5: Calculando escores Ridit e brutos sobre as respostas válidas...", 40)
+    emitir_progresso("Etapa 2/5: Calculando escores Ridit e brutos sobre respostas válidas...", 40)
 
-    # Sem imputação: todas as respostas desconsideradas permanecem estritamente como NaN
     df_notas = ESTADO_SESSAO["df_notas_ret"][cols_ativas].copy()
-
     escores_ridit, escores_bruto_med, escores_bruto_mdn, escores_pomp = calcular_dupla_metrica_escores(
         df_notas, mapa_dim_ativos, info_escala, float(opcoes["min_itens_dim"])
     )
@@ -2121,11 +2574,22 @@ def executar_fase2_agrupamentos(payload_json):
     df_demo = df_demo.loc[m_tem_dim].reset_index(drop=True)
     n_analise = len(escores_ridit)
 
-    emitir_progresso("Etapa 3/5: Avaliando heterogeneidade global (Hopkins, ADM e geometria de Gower)...", 52)
+    emitir_progresso("Etapa 3/5: Testando existência de estrutura de grupos contra nuvem única...", 52)
 
-    hopkins_global = estatistica_hopkins(escores_ridit.to_numpy(dtype=float), rng)
+    k_teto_teste = min(int(opcoes["k_max"]), max(int(opcoes["k_min"]), n_analise // max(n_min_lgpd, 5)))
+    faixa_k_teste = list(range(int(opcoes["k_min"]), k_teto_teste + 1))
+
+    hopkins_global, estrutura_nivel = avaliar_tendencia_e_estrutura_grupos(
+        escores_ridit,
+        faixa_k_teste,
+        rng,
+        alpha_sig=alpha_sig,
+        centrar_linhas=False,
+        n_sim_nulo=int(opcoes["n_sim_nulo"]),
+    )
+
     concordancia_institucional = calcular_concordancia_intragrupo(
-        df_notas, np.arange(n_analise), mapa_dim_ativos, info_escala
+        df_notas, np.arange(n_analise), mapa_dim_ativos, info_escala, corte_awg, criterio_conc
     )
 
     if opcoes["metodoMedia"] == "itens_dimensao":
@@ -2135,9 +2599,9 @@ def executar_fase2_agrupamentos(payload_json):
 
     corte_fav = info_escala["corte_favoravel"]
     if opcoes["metodoPercentual"] == "proporcional":
-        todos_vals_itens = df_notas.to_numpy(dtype=float)
-        todos_vals_itens = todos_vals_itens[~np.isnan(todos_vals_itens)]
-        pct_global = float(np.mean(todos_vals_itens >= corte_fav) * 100.0) if len(todos_vals_itens) > 0 else 0.0
+        todos_vals = df_notas.to_numpy(dtype=float)
+        todos_vals = todos_vals[~np.isnan(todos_vals)]
+        pct_global = float(np.mean(todos_vals >= corte_fav) * 100.0) if len(todos_vals) > 0 else 0.0
     else:
         pct_global = float(((media_global_resp.mean() - s_min) / max(s_max - s_min, 1e-9)) * 100.0)
 
@@ -2149,51 +2613,57 @@ def executar_fase2_agrupamentos(payload_json):
         it_dim = df_notas[mapa_dim_ativos[dim]].to_numpy(dtype=float)
         it_dim = it_dim[~np.isnan(it_dim)]
         pct_fav_d = float(np.mean(it_dim >= corte_fav) * 100.0) if len(it_dim) > 0 else 0.0
-        pomp_d = float(escores_pomp[dim].mean())
 
         resumo_dimensoes_geral[dim] = {
             "n_validos": int(len(v_med)),
             "media": round(float(np.mean(v_med)), 4) if len(v_med) > 0 else None,
             "mediana": round(float(np.median(v_mdn)), 4) if len(v_mdn) > 0 else None,
             "iiq": round(float(q75 - q25), 4),
-            "pomp": round(pomp_d, 2),
+            "pomp": round(float(escores_pomp[dim].mean()), 2),
             "percentual_favoravel": round(pct_fav_d, 2),
             "concordancia_global": concordancia_institucional["por_dimensao"].get(dim),
             "psicometria": ESTADO_SESSAO["psicometria_dimensoes"].get(dim),
         }
 
-    D_gower_nivel = matriz_distancia_gower_ordinal(escores_ridit)
-    coords_pcoa_nivel, G_centrada = pcoa_gower(D_gower_nivel)
+    D_gower_nivel, pares_sem_intersecao = matriz_distancia_gower_ordinal(
+        escores_ridit, retornar_contagem_sem_intersecao=True
+    )
+    coords_pcoa_nivel, _ = pcoa_gower(D_gower_nivel)
+    Y_euc_nivel, soma_aut_pos, soma_aut_neg = coordenadas_euclidianas_completas(D_gower_nivel)
 
-    emitir_progresso("Etapa 4A/5: Executando Via Supervisionada (Kruskal-Dunn, PERMANOVA, CTree e Floresta)...", 66)
+    emitir_progresso("Etapa 4A/5: Executando Via Supervisionada (PERMANOVA Freedman-Lane, CTree e Floresta CV)...", 66)
 
     univariada_demo = analise_univariada_demografia(
-        escores_bruto_med, df_demo, float(opcoes["alpha_sig"]), rng, n_min_lgpd
+        escores_bruto_med, df_demo, alpha_sig, rng, n_min_lgpd
     )
     perm_individual, perm_interacoes = executar_permanova_completa(
-        coords_pcoa_nivel, G_centrada, df_demo, int(opcoes["n_perm"]), rng
+        Y_euc_nivel, df_demo, int(opcoes["n_perm"]), rng, alpha_sig
     )
 
-    if not escores_ridit.isna().any().any():
-        Y_supervisionada = escores_ridit.to_numpy(dtype=float)
-    else:
-        Y_supervisionada = coords_pcoa_nivel
+    Y_supervisionada = (
+        escores_ridit.to_numpy(dtype=float)
+        if not escores_ridit.isna().any().any()
+        else coords_pcoa_nivel
+    )
 
     arvore_json, folhas_brutas, rotulos_folha = construir_ctree_multivariada(
         Y_supervisionada,
         df_demo,
         minbucket=n_min_lgpd,
-        alpha_sig=float(opcoes["alpha_sig"]),
+        alpha_sig=alpha_sig,
         rng=rng,
         n_perm=min(int(opcoes["n_perm"]), 999),
     )
-    imp_floresta = importancia_floresta_permutacional(Y_supervisionada, df_demo, n_min_lgpd, rng)
+    floresta = importancia_floresta_permutacional(Y_supervisionada, df_demo, n_min_lgpd, rng)
+    imp_floresta = floresta["ranking"]
 
     demografia_consolidada = {}
     for col_d in df_demo.columns:
         demografia_consolidada[col_d] = {
             "permanova": perm_individual.get(col_d),
             "importancia_floresta": imp_floresta.get(col_d, 0.0),
+            "importancia_floresta_absoluta": floresta["importancia_absoluta"].get(col_d, 0.0),
+            "floresta_interpretavel": floresta["interpretavel"],
             "post_hoc": univariada_demo.get(col_d, {}),
         }
 
@@ -2209,9 +2679,19 @@ def executar_fase2_agrupamentos(payload_json):
         rng,
         opcoes.get("kForcadoNivel"),
     )
-    cruzamento_nivel, mapa_acm_nivel = cruzar_clusters_demografia_e_acm(sol_pam_nivel["rotulos"], df_demo, rng)
+    cruzamento_nivel, marcadores_nivel, mapa_acm_nivel = cruzar_clusters_demografia_e_acm(
+        sol_pam_nivel["rotulos"], df_demo, rng, n_min_lgpd, alpha_sig
+    )
 
     ridit_centrado = escores_ridit.sub(escores_ridit.mean(axis=1), axis=0)
+    _, estrutura_formato = avaliar_tendencia_e_estrutura_grupos(
+        escores_ridit,
+        faixa_k_teste,
+        rng,
+        alpha_sig=alpha_sig,
+        centrar_linhas=True,
+        n_sim_nulo=max(49, int(opcoes["n_sim_nulo"]) // 2),
+    )
     D_gower_formato = matriz_distancia_gower_ordinal(ridit_centrado)
     coords_pcoa_formato, _ = pcoa_gower(D_gower_formato)
     sol_pam_formato = selecionar_pam_otimo(
@@ -2224,37 +2704,61 @@ def executar_fase2_agrupamentos(payload_json):
         rng,
         opcoes.get("kForcadoFormato"),
     )
-    cruzamento_formato, _ = cruzar_clusters_demografia_e_acm(sol_pam_formato["rotulos"], df_demo, rng)
+    cruzamento_formato, marcadores_formato, _ = cruzar_clusters_demografia_e_acm(
+        sol_pam_formato["rotulos"], df_demo, rng, n_min_lgpd, alpha_sig
+    )
 
-    emitir_progresso("Etapa 5/5: Triangulando vias, rodando Bootstrap de Jaccard e homologando grupos...", 90)
+    emitir_progresso("Etapa 5/5: Triangulando vias, avaliando estabilidade e homologando grupos...", 90)
 
     icc_arvore = calcular_icc_particao(escores_bruto_med, rotulos_folha)
     icc_clusters_nivel = calcular_icc_particao(escores_bruto_med, sol_pam_nivel["rotulos"])
     icc_clusters_formato = calcular_icc_particao(escores_bruto_med, sol_pam_formato["rotulos"])
+    for _icc in (icc_clusters_nivel, icc_clusters_formato):
+        _icc["observacao"] = "Descritivo: nos clusters o ICC é elevado por construção e não atua como trava decisória."
 
     jaccard_clusters_nivel = bootstrap_jaccard_pam(
         D_gower_nivel, sol_pam_nivel["rotulos"], sol_pam_nivel["k_otimo"], rng, int(opcoes["n_boot"])
     )
     jaccard_clusters_formato = bootstrap_jaccard_pam(
-        D_gower_formato, sol_pam_formato["rotulos"], sol_pam_formato["k_otimo"], rng, min(int(opcoes["n_boot"]), 250)
+        D_gower_formato, sol_pam_formato["rotulos"], sol_pam_formato["k_otimo"], rng, min(int(opcoes["n_boot"]), 200)
     )
     jaccard_folhas = (
-        bootstrap_estabilidade_folhas_ctree(
-            Y_supervisionada, df_demo, folhas_brutas, n_min_lgpd, float(opcoes["alpha_sig"]), rng
+        subamostragem_estabilidade_folhas_ctree(
+            Y_supervisionada,
+            df_demo,
+            folhas_brutas,
+            n_min_lgpd,
+            alpha_sig,
+            rng,
+            n_sub=int(opcoes["n_sub_arvore"]),
+            fracao=float(opcoes["fracao_subamostra"]),
         )
         if len(folhas_brutas) > 1
         else {folhas_brutas[0]["id_folha"]: 1.0}
     )
 
+    sep_vizinho_nivel = calcular_separacao_vizinho_clusters(
+        escores_bruto_med, sol_pam_nivel["rotulos"], sol_pam_nivel["k_otimo"]
+    )
+    sep_vizinho_formato = calcular_separacao_vizinho_clusters(
+        ridit_centrado, sol_pam_formato["rotulos"], sol_pam_formato["k_otimo"]
+    )
+
     ari_vias = float(adjusted_rand_score(rotulos_folha, sol_pam_nivel["rotulos"])) if len(folhas_brutas) > 1 else 0.0
     nmi_vias = float(normalized_mutual_info_score(rotulos_folha, sol_pam_nivel["rotulos"])) if len(folhas_brutas) > 1 else 0.0
 
-    tab_cruzada_vias = pd.crosstab(
+    tab_cruzada_df = pd.crosstab(
         pd.Series(rotulos_folha, name="Folha_Arvore"),
         pd.Series([f"C{c + 1}" for c in sol_pam_nivel["rotulos"]], name="Cluster_PAM"),
-    ).to_dict()
+    )
+    # Aplica supressão LGPD (1..n_min_lgpd-1 -> None) na tabela cruzada entre as vias
+    tab_cruzada_vias = {}
+    for col_c in tab_cruzada_df.columns:
+        tab_cruzada_vias[str(col_c)] = {
+            str(idx_f): (None if 0 < int(val) < n_min_lgpd else int(val))
+            for idx_f, val in tab_cruzada_df[col_c].items()
+        }
 
-    corte_awg = float(opcoes["corte_awg"])
     corte_adm = info_escala["corte_adm_critico"]
     corte_delta = float(opcoes["corte_delta_cliff"])
     corte_jaccard = float(opcoes["corte_jaccard"])
@@ -2262,36 +2766,66 @@ def executar_fase2_agrupamentos(payload_json):
     climas_homologados = []
     candidatos_rejeitados = []
 
-    def _avaliar_checklist(conc_obj, perfil_obj, jaccard_val, n_grp):
+    def _avaliar_checklist(
+        conc_obj,
+        perfil_obj,
+        jaccard_val,
+        n_grp,
+        eh_cluster=False,
+        estrutura_ok=True,
+        delta_vizinho=None,
+    ):
         awg_m = conc_obj["awg_medio"]
         adm_m = conc_obj["adm_medio"]
-        c1_conc = bool(
-            (awg_m is not None and awg_m >= corte_awg)
-            or (adm_m is not None and adm_m <= corte_adm)
-            or (conc_obj["proporcao_dimensoes_homogeneas"] >= 0.50)
-        )
-        c2_efeito = bool(perfil_obj["max_abs_delta_cliff"] >= corte_delta)
+        rwg_m = conc_obj["rwg_j_medio"]
+
+        if criterio_conc == "awg_apenas":
+            c1_conc = bool(awg_m is not None and awg_m >= corte_awg)
+        elif criterio_conc == "awg_ou_rwg":
+            c1_conc = bool((awg_m is not None and awg_m >= corte_awg) or (rwg_m is not None and rwg_m >= corte_awg))
+        else:
+            c1_conc = bool((awg_m is not None and awg_m >= corte_awg) or (adm_m is not None and adm_m <= corte_adm))
+
         c3_estab = bool(jaccard_val >= corte_jaccard)
         c4_lgpd = bool(n_grp >= n_min_lgpd)
+
+        if eh_cluster:
+            sep_ok = bool(delta_vizinho is not None and delta_vizinho >= corte_delta)
+            c2_distincao = bool(estrutura_ok and sep_ok)
+            aprovado = bool(c1_conc and c2_distincao and c3_estab and c4_lgpd)
+            return {
+                "aprovado_todas_travas": aprovado,
+                "concordancia_interna_ok": c1_conc,
+                "existencia_estrutura_global_ok": bool(estrutura_ok),
+                "separacao_cluster_vizinho_ok": sep_ok,
+                "tamanho_efeito_moderado_ok": c2_distincao,
+                "estabilidade_reamostragem_ok": c3_estab,
+                "anonimato_lgpd_ok": c4_lgpd,
+            }
+
+        c2_efeito = bool(perfil_obj["max_abs_delta_cliff"] >= corte_delta)
         aprovado = bool(c1_conc and c2_efeito and c3_estab and c4_lgpd)
         return {
             "aprovado_todas_travas": aprovado,
             "concordancia_interna_ok": c1_conc,
             "tamanho_efeito_moderado_ok": c2_efeito,
-            "estabilidade_bootstrap_ok": c3_estab,
+            "estabilidade_reamostragem_ok": c3_estab,
             "anonimato_lgpd_ok": c4_lgpd,
         }
 
+    # Detalhamento das Folhas Supervisionadas (Via 4A)
     folhas_detalhadas = []
     arvore_dividiu = len(folhas_brutas) > 1
     for f in folhas_brutas:
         idx_f = np.array(f["indices_internos"], dtype=int)
-        conc_f = calcular_concordancia_intragrupo(df_notas, idx_f, mapa_dim_ativos, info_escala)
+        conc_f = calcular_concordancia_intragrupo(
+            df_notas, idx_f, mapa_dim_ativos, info_escala, corte_awg, criterio_conc
+        )
         perfil_f = perfilar_grupo_escala_original(
             idx_f, df_notas, escores_bruto_med, escores_bruto_mdn, escores_pomp, mapa_dim_ativos, info_escala, rng
         )
         jac_f = jaccard_folhas.get(f["id_folha"], 0.0)
-        chk_f = _avaliar_checklist(conc_f, perfil_f, jac_f, f["n"])
+        chk_f = _avaliar_checklist(conc_f, perfil_f, jac_f, f["n"], eh_cluster=False)
 
         clusters_na_folha = sol_pam_nivel["rotulos"][idx_f]
         vals_c, cnts_c = np.unique(clusters_na_folha, return_counts=True)
@@ -2318,7 +2852,7 @@ def executar_fase2_agrupamentos(payload_json):
             "cluster_dominante": cluster_dominante,
             "taxa_concentracao_cluster": round(concentracao_max, 4),
             "concordancia": conc_f,
-            "jaccard_bootstrap": jac_f,
+            "jaccard_reamostragem": jac_f,
             "perfil": perfil_f,
             "checklist_homologacao": chk_f,
             "tipologia_diagnostica": tipologia_f,
@@ -2330,7 +2864,8 @@ def executar_fase2_agrupamentos(payload_json):
             else:
                 candidatos_rejeitados.append(obj_folha)
 
-    def _detalhar_clusters(sol_pam, cruz_demo, jaccards_map, rotulo_tipo):
+    # Detalhamento dos Clusters Não Supervisionados (Via 4B)
+    def _detalhar_clusters(sol_pam, marcadores_map, jaccards_map, sep_viz_map, rotulo_tipo, estrutura_ok):
         lista_c = []
         k_c = sol_pam["k_otimo"]
         rot_c = sol_pam["rotulos"]
@@ -2339,26 +2874,34 @@ def executar_fase2_agrupamentos(payload_json):
         for cid in range(k_c):
             idx_c = np.where(rot_c == cid)[0]
             nome_c = f"C{cid + 1}"
-            conc_c = calcular_concordancia_intragrupo(df_notas, idx_c, mapa_dim_ativos, info_escala)
+            conc_c = calcular_concordancia_intragrupo(
+                df_notas, idx_c, mapa_dim_ativos, info_escala, corte_awg, criterio_conc
+            )
             perfil_c = perfilar_grupo_escala_original(
                 idx_c, df_notas, escores_bruto_med, escores_bruto_mdn, escores_pomp, mapa_dim_ativos, info_escala, rng
             )
             jac_c = jaccards_map.get(cid, 0.0)
-            chk_c = _avaliar_checklist(conc_c, perfil_c, jac_c, len(idx_c))
+            delta_viz = sep_viz_map.get(cid, 0.0)
+            perfil_c["delta_cliff_vs_cluster_mais_proximo"] = delta_viz
 
-            marcadores_demo = []
-            for var_d, info_cr in cruz_demo.items():
-                res_c = (info_cr.get("residuos_ajustados_haberman") or {}).get(nome_c) or {}
-                for cat_d, z_val in res_c.items():
-                    if z_val >= 1.96:
-                        marcadores_demo.append({"variavel": var_d, "categoria": cat_d, "z_haberman": z_val})
-            marcadores_demo.sort(key=lambda x: x["z_haberman"], reverse=True)
+            chk_c = _avaliar_checklist(
+                conc_c,
+                perfil_c,
+                jac_c,
+                len(idx_c),
+                eh_cluster=True,
+                estrutura_ok=estrutura_ok,
+                delta_vizinho=delta_viz,
+            )
+            marcadores_demo = marcadores_map.get(nome_c, [])
 
             if chk_c["aprovado_todas_travas"]:
                 if marcadores_demo:
                     tipologia_c = "Clima de Grupo com Base Identitária/Funcional/Espacial"
                 else:
                     tipologia_c = "Ilha de Percepção Transversal (Oculta às Variáveis Demográficas)"
+            elif not estrutura_ok:
+                tipologia_c = "Partição Exploratória (Sem Estrutura Multimodal Significativa)"
             else:
                 tipologia_c = "Agrupamento Exploratório Não Homologado"
 
@@ -2380,7 +2923,7 @@ def executar_fase2_agrupamentos(payload_json):
                 "medoide_perfil_bruto": perfil_medoide,
                 "marcadores_demograficos_super_representados": marcadores_demo,
                 "concordancia": conc_c,
-                "jaccard_bootstrap": jac_c,
+                "jaccard_reamostragem": jac_c,
                 "perfil": perfil_c,
                 "checklist_homologacao": chk_c,
                 "tipologia_diagnostica": tipologia_c,
@@ -2393,39 +2936,69 @@ def executar_fase2_agrupamentos(payload_json):
                     candidatos_rejeitados.append(obj_c)
         return lista_c
 
-    clusters_nivel_det = _detalhar_clusters(sol_pam_nivel, cruzamento_nivel, jaccard_clusters_nivel, "Nivel")
-    clusters_formato_det = _detalhar_clusters(sol_pam_formato, cruzamento_formato, jaccard_clusters_formato, "Formato")
+    clusters_nivel_det = _detalhar_clusters(
+        sol_pam_nivel,
+        marcadores_nivel,
+        jaccard_clusters_nivel,
+        sep_vizinho_nivel,
+        "Nivel",
+        estrutura_nivel["grupos_detectados"],
+    )
+    clusters_formato_det = _detalhar_clusters(
+        sol_pam_formato,
+        marcadores_formato,
+        jaccard_clusters_formato,
+        sep_vizinho_formato,
+        "Formato",
+        estrutura_formato["grupos_detectados"],
+    )
 
-    cont_folhas = pd.Series(rotulos_folha).value_counts().to_dict()
-    cont_cn = pd.Series(sol_pam_nivel["rotulos"]).value_counts().to_dict()
-    cont_cf = pd.Series(sol_pam_formato["rotulos"]).value_counts().to_dict()
+    # Exportação opcional de microdados (protegida por flag LGPD e supressão de categorias < n_min_lgpd)
+    microdados_export = []
+    if bool(opcoes.get("exportarMicrodados")):
+        cont_folhas = pd.Series(rotulos_folha).value_counts().to_dict()
+        cont_cn = pd.Series(sol_pam_nivel["rotulos"]).value_counts().to_dict()
+        cont_cf = pd.Series(sol_pam_formato["rotulos"]).value_counts().to_dict()
 
-    df_export = df_demo.copy()
-    for dim in mapa_dim_ativos:
-        df_export[f"Escore_Bruto_{dim}"] = escores_bruto_med[dim].round(3)
-        df_export[f"Escore_Ridit_{dim}"] = escores_ridit[dim].round(4)
+        df_export = pd.DataFrame(index=df_demo.index)
+        for col_d in df_demo.columns:
+            cnt_d = df_demo[col_d].value_counts().to_dict()
+            df_export[col_d] = [
+                v if cnt_d.get(v, 0) >= n_min_lgpd else "Suprimido_LGPD"
+                for v in df_demo[col_d].tolist()
+            ]
+        for dim in mapa_dim_ativos:
+            df_export[f"Escore_Bruto_{dim}"] = escores_bruto_med[dim].round(3)
+            df_export[f"Escore_Ridit_{dim}"] = escores_ridit[dim].round(4)
 
-    df_export["Grupo_Arvore_4A"] = [
-        f if cont_folhas.get(f, 0) >= n_min_lgpd else "Suprimido_LGPD"
-        for f in rotulos_folha
-    ]
-    df_export["Cluster_Nivel_4B"] = [
-        f"C{c + 1}" if cont_cn.get(c, 0) >= n_min_lgpd else "Suprimido_LGPD"
-        for c in sol_pam_nivel["rotulos"]
-    ]
-    df_export["Cluster_Formato_4B"] = [
-        f"CF{c + 1}" if cont_cf.get(c, 0) >= n_min_lgpd else "Suprimido_LGPD"
-        for c in sol_pam_formato["rotulos"]
-    ]
+        df_export["Grupo_Arvore_4A"] = [
+            f if cont_folhas.get(f, 0) >= n_min_lgpd else "Suprimido_LGPD"
+            for f in rotulos_folha
+        ]
+        df_export["Cluster_Nivel_4B"] = [
+            f"C{c + 1}" if cont_cn.get(c, 0) >= n_min_lgpd else "Suprimido_LGPD"
+            for c in sol_pam_nivel["rotulos"]
+        ]
+        df_export["Cluster_Formato_4B"] = [
+            f"CF{c + 1}" if cont_cf.get(c, 0) >= n_min_lgpd else "Suprimido_LGPD"
+            for c in sol_pam_formato["rotulos"]
+        ]
+        microdados_export = df_export.to_dict(orient="records")
 
     resultado_final = {
         "meta": {
-            "versao_motor": "2.1.0-desconsideracao-direta",
+            "versao_motor": "3.1.0-consolidado",
             "n_bruto": ESTADO_SESSAO["n_bruto"],
             "n_valido_analise": n_analise,
             "escala": info_escala,
-            "tratamento_ausencias": "desconsideracao_direta_sem_imputacao",
+            "tratamento_ausencias": "desconsideracao_direta_sem_imputacao; filtro_respondente_apenas_por_branco_e_erro",
+            "gower_pares_sem_dimensao_em_comum": pares_sem_intersecao,
+            "gower_autovalores": {
+                "soma_positivos": round(soma_aut_pos, 4),
+                "soma_negativos": round(soma_aut_neg, 4),
+            },
             "itens_excluidos_agrupamento": sorted(list(itens_excluidos)),
+            "microdados_incluidos": bool(opcoes.get("exportarMicrodados")),
             "opcoes_calculo": opcoes,
         },
         "clima_geral": {
@@ -2434,8 +3007,10 @@ def executar_fase2_agrupamentos(payload_json):
                 "mediana": round(float(media_global_resp.median()), 4),
                 "iiq": round(float(media_global_resp.quantile(0.75) - media_global_resp.quantile(0.25)), 4),
                 "percentual": round(pct_global, 2),
-                "hopkins_tendencia_cluster": round(hopkins_global, 4),
+                "hopkins": hopkins_global,
+                "teste_existencia_grupos_nivel": estrutura_nivel,
                 "concordancia_institucional": {
+                    "criterio": criterio_conc,
                     "awg_medio": concordancia_institucional["awg_medio"],
                     "adm_medio": concordancia_institucional["adm_medio"],
                     "rwg_j_medio": concordancia_institucional["rwg_j_medio"],
@@ -2452,6 +3027,7 @@ def executar_fase2_agrupamentos(payload_json):
         "demografia": demografia_consolidada,
         "via_supervisionada_4a": {
             "permanova_interacoes_2a_ordem": perm_interacoes,
+            "floresta": floresta,
             "ranking_importancia_floresta": imp_floresta,
             "icc_particao": icc_arvore,
             "arvore_estrutura": arvore_json,
@@ -2461,8 +3037,11 @@ def executar_fase2_agrupamentos(payload_json):
             "nivel": {
                 "k_otimo": sol_pam_nivel["k_otimo"],
                 "k_sugerido_hierarquico": sol_pam_nivel["k_sugerido_hierarquico"],
+                "k_sugerido_gap_1se": sol_pam_nivel["k_sugerido_gap_1se"],
+                "nenhum_k_respeita_minimo_lgpd": sol_pam_nivel["nenhum_k_respeita_minimo_lgpd"],
+                "teste_existencia_grupos": estrutura_nivel,
                 "silhueta_media": sol_pam_nivel["silhueta_media"],
-                "ari_vs_lpa_sensibilidade": sol_pam_nivel["ari_vs_lpa_sensibilidade"],
+                "ari_vs_mistura_gaussiana_pcoa": sol_pam_nivel["ari_vs_mistura_gaussiana_pcoa"],
                 "curva_selecao_k": sol_pam_nivel["curva_selecao_k"],
                 "icc_particao": icc_clusters_nivel,
                 "clusters": clusters_nivel_det,
@@ -2471,8 +3050,12 @@ def executar_fase2_agrupamentos(payload_json):
             },
             "formato_centrado": {
                 "k_otimo": sol_pam_formato["k_otimo"],
+                "k_sugerido_hierarquico": sol_pam_formato["k_sugerido_hierarquico"],
+                "k_sugerido_gap_1se": sol_pam_formato["k_sugerido_gap_1se"],
+                "nenhum_k_respeita_minimo_lgpd": sol_pam_formato["nenhum_k_respeita_minimo_lgpd"],
+                "teste_existencia_grupos": estrutura_formato,
                 "silhueta_media": sol_pam_formato["silhueta_media"],
-                "ari_vs_lpa_sensibilidade": sol_pam_formato["ari_vs_lpa_sensibilidade"],
+                "ari_vs_mistura_gaussiana_pcoa": sol_pam_formato["ari_vs_mistura_gaussiana_pcoa"],
                 "curva_selecao_k": sol_pam_formato["curva_selecao_k"],
                 "icc_particao": icc_clusters_formato,
                 "clusters": clusters_formato_det,
@@ -2484,17 +3067,19 @@ def executar_fase2_agrupamentos(payload_json):
             "nmi_arvore_vs_clusters_nivel": round(nmi_vias, 4),
             "tabela_cruzada_folhas_vs_clusters": tab_cruzada_vias,
             "criterios_aplicados": {
+                "criterio_concordancia": criterio_conc,
                 "awg_min": corte_awg,
                 "adm_max_escala": round(corte_adm, 4),
                 "delta_cliff_min": corte_delta,
-                "jaccard_bootstrap_min": corte_jaccard,
+                "clusters_exigem_teste_nulo_e_separacao_vizinho": True,
+                "jaccard_reamostragem_min": corte_jaccard,
                 "n_min_lgpd": n_min_lgpd,
             },
             "total_climas_homologados": len(climas_homologados),
             "climas_de_grupo_homologados": climas_homologados,
             "grupos_candidatos_rejeitados": candidatos_rejeitados,
         },
-        "dados_com_clusters": df_export.to_dict(orient="records"),
+        "dados_com_clusters": microdados_export,
     }
 
     return json.dumps(sanitizar_json(resultado_final))

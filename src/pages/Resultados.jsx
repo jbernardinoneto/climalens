@@ -54,7 +54,7 @@ function NoEstruturaArvore({ no, profundidade = 0 }) {
   if (no.tipo === 'folha') {
     return (
       <div
-        style={{ marginLeft: `${profundidade * 16}px` }}
+        style={{ marginLeft: `${profundidade * 14}px` }}
         className="p-3 rounded-lg bg-sky-50 border border-sky-200 text-xs text-gray-800"
       >
         <div className="flex items-center justify-between gap-2 font-semibold text-sky-900">
@@ -69,14 +69,14 @@ function NoEstruturaArvore({ no, profundidade = 0 }) {
   }
 
   return (
-    <div style={{ marginLeft: `${profundidade * 16}px` }} className="space-y-2">
+    <div style={{ marginLeft: `${profundidade * 14}px` }} className="space-y-2">
       <div className="p-3 rounded-lg bg-gray-50 border border-gray-200 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-bold text-sky-900">
             {no.id_no}: Divisão por {no.variavel_divisao}
           </span>
           <span className="text-gray-500">
-            n = {no.n} • p (Bonferroni) = {no.p_bonferroni}
+            n = {no.n} • p (Šidák) = {no.p_ajustado_sidak ?? no.p_bonferroni}
           </span>
         </div>
         <div className="mt-1.5 flex flex-wrap gap-2 text-gray-600">
@@ -104,7 +104,9 @@ export default function Resultados() {
   const [datasetAtivo, setDatasetAtivo] = useState(null);
   const [abaAtiva, setAbaAtiva] = useState('homologados'); // 'homologados' | 'geral' | 'supervisionada' | 'clusters' | 'auditoria'
   const [grupoSelecionadoId, setGrupoSelecionadoId] = useState(null);
+  const [mostrarRejeitados, setMostrarRejeitados] = useState(false);
   const [variavelDemoSelecionada, setVariavelDemoSelecionada] = useState('');
+  const [metricaDemoGrafico, setMetricaDemoGrafico] = useState('medianas'); // 'medianas' | 'medias'
   const [tipoClusterAba, setTipoClusterAba] = useState('nivel'); // 'nivel' | 'formato_centrado'
 
   const repositoriosProcessados = useMemo(
@@ -125,6 +127,10 @@ export default function Resultados() {
 
   const climasHomologados = useMemo(
     () => resultados?.triangulacao_homologacao?.climas_de_grupo_homologados || [],
+    [resultados]
+  );
+  const candidatosRejeitados = useMemo(
+    () => resultados?.triangulacao_homologacao?.grupos_candidatos_rejeitados || [],
     [resultados]
   );
 
@@ -151,11 +157,14 @@ export default function Resultados() {
   }, [resultados, climasHomologados, variaveisDemoNomes]);
 
   const grupoSelecionado = useMemo(
-    () => climasHomologados.find((g) => g.id_grupo === grupoSelecionadoId) || climasHomologados[0] || null,
+    () =>
+      climasHomologados.find((g) => g.id_grupo === grupoSelecionadoId) ||
+      climasHomologados[0] ||
+      null,
     [climasHomologados, grupoSelecionadoId]
   );
 
-  // Dados para gráfico de radar do grupo homologado selecionado vs. clima geral
+  // Dados para gráfico de radar do grupo homologado selecionado vs. instituição
   const dadosRadarGrupo = useMemo(() => {
     if (!grupoSelecionado || !resultados?.clima_geral?.dimensoes) return [];
     const dimsGeral = resultados.clima_geral.dimensoes;
@@ -169,7 +178,7 @@ export default function Resultados() {
     }));
   }, [grupoSelecionado, resultados, dimensoesNomes]);
 
-  // Dados para gráfico de barras das dimensões no clima geral
+  // Dados para gráfico de barras do clima geral
   const dadosBarrasGeral = useMemo(() => {
     const dimsGeral = resultados?.clima_geral?.dimensoes || {};
     return dimensoesNomes.map((dim) => ({
@@ -177,45 +186,39 @@ export default function Resultados() {
       dimensaoCompleta: dim,
       Mediana: dimsGeral[dim]?.mediana ?? 0,
       Media: dimsGeral[dim]?.media ?? 0,
-      PercentualFavoravel: dimsGeral[dim]?.percentual_favoravel ?? 0,
     }));
   }, [resultados, dimensoesNomes]);
 
-  // Dados de pós-teste da variável demográfica selecionada na Via 4A
+  // Dados de pós-teste da variável demográfica selecionada (Via 4A)
+  const categoriasDemoAtuais = useMemo(() => {
+    if (!variavelDemoSelecionada || !resultados?.demografia?.[variavelDemoSelecionada]) return [];
+    const postHoc = resultados.demografia[variavelDemoSelecionada].post_hoc || {};
+    const setCats = new Set();
+    Object.values(postHoc).forEach((st) => {
+      Object.keys(st[metricaDemoGrafico] || st.medias || {}).forEach((cat) => setCats.add(cat));
+    });
+    return Array.from(setCats);
+  }, [variavelDemoSelecionada, resultados, metricaDemoGrafico]);
+
   const dadosBarrasDemografia = useMemo(() => {
     if (!variavelDemoSelecionada || !resultados?.demografia?.[variavelDemoSelecionada]) return [];
     const postHoc = resultados.demografia[variavelDemoSelecionada].post_hoc || {};
-    const categoriasSet = new Set();
-
-    Object.values(postHoc).forEach((st) => {
-      Object.keys(st.medias || {}).forEach((cat) => categoriasSet.add(cat));
-    });
-    const categorias = Array.from(categoriasSet);
 
     return dimensoesNomes.map((dim) => {
       const linha = {
         dimensao: dim.length > 15 ? `${dim.slice(0, 15)}…` : dim,
         dimensaoCompleta: dim,
       };
-      categorias.forEach((cat) => {
-        linha[cat] = postHoc[dim]?.medias?.[cat] ?? 0;
+      const mapaValores = postHoc[dim]?.[metricaDemoGrafico] || postHoc[dim]?.medias || {};
+      categoriasDemoAtuais.forEach((cat) => {
+        linha[cat] = mapaValores[cat] ?? 0;
       });
       return linha;
     });
-  }, [variavelDemoSelecionada, resultados, dimensoesNomes]);
-
-  const categoriasDemoAtuais = useMemo(() => {
-    if (!variavelDemoSelecionada || !resultados?.demografia?.[variavelDemoSelecionada]) return [];
-    const postHoc = resultados.demografia[variavelDemoSelecionada].post_hoc || {};
-    const setCats = new Set();
-    Object.values(postHoc).forEach((st) => {
-      Object.keys(st.medias || {}).forEach((cat) => setCats.add(cat));
-    });
-    return Array.from(setCats);
-  }, [variavelDemoSelecionada, resultados]);
+  }, [variavelDemoSelecionada, resultados, dimensoesNomes, categoriasDemoAtuais, metricaDemoGrafico]);
 
   // Dados para gráfico de dispersão da ACM (Via 4B)
-  const dadosAcmPorTipo = useMemo(() => {
+  const dadosAcmPorSerie = useMemo(() => {
     const pontos = resultados?.via_nao_supervisionada_4b?.nivel?.mapa_acm?.pontos || [];
     const agrupado = new Map();
     pontos.forEach((pt, idx) => {
@@ -229,7 +232,7 @@ export default function Resultados() {
       }
       agrupado.get(chave).pontos.push({
         ...pt,
-        z: pt.tipo === 'cluster' ? 180 : 90,
+        z: pt.tipo === 'cluster' ? 190 : 95,
         ordem: idx,
       });
     });
@@ -247,7 +250,7 @@ export default function Resultados() {
 
         <p className="text-gray-600">
           Selecione um repositório já processado para inspecionar os climas de grupo homologados, a
-          árvore demográfica e os clusters de percepção.
+          árvore condicional, os clusters de percepção e a auditoria psicométrica.
         </p>
 
         <div aria-live="polite">
@@ -258,7 +261,7 @@ export default function Resultados() {
               <FileSpreadsheet className="mx-auto h-12 w-12 text-gray-400 mb-3" aria-hidden="true" />
               <p className="text-gray-500">Nenhum repositório com análise concluída.</p>
               <p className="text-sm text-gray-400 mt-1">
-                Execute o processamento na etapa anterior para gerar os resultados.
+                Execute o processamento estatístico na etapa anterior para gerar os resultados.
               </p>
             </div>
           ) : (
@@ -312,6 +315,11 @@ export default function Resultados() {
   const blocoClusterAtual =
     resultados?.via_nao_supervisionada_4b?.[tipoClusterAba] ||
     resultados?.via_nao_supervisionada_4b?.nivel;
+  const hopkinsInfo = resultados?.clima_geral?.indice_global?.hopkins || {};
+  const florestaInfo = resultados?.via_supervisionada_4a?.floresta || {};
+  const interacoes2a = resultados?.via_supervisionada_4a?.permanova_interacoes_2a_ordem || [];
+  const alertasDif = resultados?.auditoria_qualidade?.alertas_dif || [];
+  const assocAusencias = resultados?.auditoria_qualidade?.ausencias_associadas_demografia || [];
 
   // VISÃO 2: Painel de Resultados
   return (
@@ -331,7 +339,8 @@ export default function Resultados() {
             <h1 className="text-2xl font-bold text-gray-800">{datasetAtivo.nome}</h1>
             <p className="text-xs text-gray-500 mt-0.5">
               N válido: {resultados?.meta?.n_valido_analise} • Escala {escala.min} a {escala.max} •
-              ARI entre vias: {resultados?.triangulacao_homologacao?.ari_arvore_vs_clusters_nivel}
+              ARI entre vias: {resultados?.triangulacao_homologacao?.ari_arvore_vs_clusters_nivel} •
+              NMI: {resultados?.triangulacao_homologacao?.nmi_arvore_vs_clusters_nivel}
             </p>
           </div>
         </div>
@@ -347,7 +356,7 @@ export default function Resultados() {
             { id: 'geral', label: 'Clima Geral e Psicometria', icon: BarChart2 },
             { id: 'supervisionada', label: 'Via 4A: Árvore e Demografia', icon: GitBranch },
             { id: 'clusters', label: 'Via 4B: Clusters e ACM', icon: Layers },
-            { id: 'auditoria', label: 'Auditoria de Ausências', icon: ShieldAlert },
+            { id: 'auditoria', label: 'Auditoria e DIF', icon: ShieldAlert },
           ].map(({ id, label, icon: Icone }) => {
             const ativa = abaAtiva === id;
             return (
@@ -382,12 +391,11 @@ export default function Resultados() {
               <h2 className="text-lg font-bold text-gray-800">
                 Nenhum subgrupo atingiu cumulativamente todas as travas de homologação
               </h2>
-              <p className="text-sm text-gray-600 max-w-xl mx-auto">
-                Isso indica que a percepção institucional apresenta elevada convergência ou que os
-                subgrupos candidatos não reuniram simultaneamente concordância interna, tamanho de
-                efeito moderado, estabilidade por bootstrap e efetivo mínimo (n ≥{' '}
+              <p className="text-sm text-gray-600 max-w-2xl mx-auto">
+                Isso indica convergência institucional ou que os candidatos não reuniram
+                simultaneamente concordância interna, estrutura de grupos/separação moderada,
+                estabilidade por reamostragem e efetivo mínimo LGPD (n ≥{' '}
                 {resultados?.triangulacao_homologacao?.criterios_aplicados?.n_min_lgpd || 10}).
-                Consulte as abas de Demografia e Clusters para inspeção exploratória.
               </p>
             </div>
           ) : (
@@ -401,6 +409,7 @@ export default function Resultados() {
                 {climasHomologados.map((grp, idx) => {
                   const selecionado = grupoSelecionado?.id_grupo === grp.id_grupo;
                   const corIndicador = CORES_CATEGORIAS[idx % CORES_CATEGORIAS.length];
+                  const jaccardVal = grp.jaccard_reamostragem ?? grp.jaccard_bootstrap;
 
                   return (
                     <button
@@ -440,15 +449,17 @@ export default function Resultados() {
 
                       <div className="mt-2.5 pt-2 border-t border-gray-200/70 flex items-center justify-between text-[11px] text-gray-600">
                         <span>awg: {grp.concordancia?.awg_medio ?? '—'}</span>
-                        <span>|δ| máx: {grp.perfil?.max_abs_delta_cliff ?? '—'}</span>
-                        <span>Jaccard: {grp.jaccard_bootstrap}</span>
+                        <span>
+                          |δ|: {grp.perfil?.delta_cliff_vs_cluster_mais_proximo ?? grp.perfil?.max_abs_delta_cliff ?? '—'}
+                        </span>
+                        <span>Jaccard: {jaccardVal ?? '—'}</span>
                       </div>
                     </button>
                   );
                 })}
               </div>
 
-              {/* Detalhes e Gráfico Radar do grupo selecionado */}
+              {/* Detalhes e Radar do grupo selecionado */}
               {grupoSelecionado && (
                 <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-6">
                   <div className="flex flex-wrap items-start justify-between gap-4 border-b border-gray-100 pb-4">
@@ -473,7 +484,9 @@ export default function Resultados() {
                         ADM: {grupoSelecionado.concordancia?.adm_medio ?? '—'}
                       </span>
                       <span className="px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-900 font-medium">
-                        Jaccard: {grupoSelecionado.jaccard_bootstrap}
+                        Jaccard:{' '}
+                        {grupoSelecionado.jaccard_reamostragem ??
+                          grupoSelecionado.jaccard_bootstrap}
                       </span>
                     </div>
                   </div>
@@ -483,7 +496,10 @@ export default function Resultados() {
                     <ResponsiveContainer width="100%" height="100%">
                       <RadarChart data={dadosRadarGrupo}>
                         <PolarGrid stroke="#cbd5e1" />
-                        <PolarAngleAxis dataKey="dimensao" tick={{ fontSize: 11, fill: '#334155' }} />
+                        <PolarAngleAxis
+                          dataKey="dimensao"
+                          tick={{ fontSize: 11, fill: '#334155' }}
+                        />
                         <PolarRadiusAxis
                           angle={30}
                           domain={[escala.min, escala.max]}
@@ -555,6 +571,82 @@ export default function Resultados() {
               )}
             </div>
           )}
+
+          {/* Bloco expansível: Grupos Candidatos Não Homologados (transparência metodológica) */}
+          {candidatosRejeitados.length > 0 && (
+            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setMostrarRejeitados((prev) => !prev)}
+                className="w-full px-5 py-3.5 bg-gray-50 hover:bg-gray-100 flex items-center justify-between text-xs font-bold text-gray-700 uppercase tracking-wider"
+              >
+                <span>
+                  Grupos Candidatos Não Homologados ({candidatosRejeitados.length}) — Auditoria das
+                  Travas
+                </span>
+                <span className="text-sky-800">{mostrarRejeitados ? 'Ocultar' : 'Inspecionar'}</span>
+              </button>
+
+              {mostrarRejeitados && (
+                <div className="overflow-x-auto border-t border-gray-200">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-gray-50 text-gray-600 uppercase border-b border-gray-200">
+                      <tr>
+                        <th className="px-4 py-2.5">Grupo</th>
+                        <th className="px-4 py-2.5">Diagnóstico</th>
+                        <th className="px-3 py-2.5 text-center">n</th>
+                        <th className="px-3 py-2.5 text-center">Concordância</th>
+                        <th className="px-3 py-2.5 text-center">Efeito / Estrutura</th>
+                        <th className="px-3 py-2.5 text-center">Estabilidade</th>
+                        <th className="px-3 py-2.5 text-center">LGPD</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {candidatosRejeitados.map((rej) => {
+                        const chk = rej.checklist_homologacao || {};
+                        const selo = (ok) => (
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                              ok
+                                ? 'bg-sky-100 text-sky-900'
+                                : 'bg-gray-200 text-gray-700 border border-gray-400 border-dashed'
+                            }`}
+                          >
+                            {ok ? 'OK' : 'Falhou'}
+                          </span>
+                        );
+                        return (
+                          <tr key={rej.id_grupo} className="border-b border-gray-100">
+                            <td className="px-4 py-2.5 font-semibold text-gray-800">
+                              {rej.id_grupo}
+                            </td>
+                            <td className="px-4 py-2.5 text-gray-600">
+                              {rej.tipologia_diagnostica}
+                            </td>
+                            <td className="px-3 py-2.5 text-center">{rej.n}</td>
+                            <td className="px-3 py-2.5 text-center">
+                              {selo(chk.concordancia_interna_ok)}
+                            </td>
+                            <td className="px-3 py-2.5 text-center">
+                              {selo(chk.tamanho_efeito_moderado_ok)}
+                            </td>
+                            <td className="px-3 py-2.5 text-center">
+                              {selo(
+                                chk.estabilidade_reamostragem_ok ?? chk.estabilidade_bootstrap_ok
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 text-center">
+                              {selo(chk.anonimato_lgpd_ok)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -583,19 +675,27 @@ export default function Resultados() {
 
             <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
               <p className="text-xs text-gray-500 font-semibold uppercase">
-                Tendência a Clusters (Hopkins)
+                Hopkins Calibrado (Nuvem Única)
               </p>
               <p className="text-2xl font-bold text-gray-800 mt-1">
-                {resultados?.clima_geral?.indice_global?.hopkins_tendencia_cluster}
+                {hopkinsInfo.H ?? '—'}
+              </p>
+              <p className="text-[11px] text-gray-500 mt-0.5">
+                Nulo: {hopkinsInfo.H_nulo_medio ?? '—'} • p = {hopkinsInfo.p_valor ?? '—'}
               </p>
             </div>
 
             <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
               <p className="text-xs text-gray-500 font-semibold uppercase">
-                Concordância Geral (awg)
+                Concordância Geral (awg / ADM)
               </p>
               <p className="text-2xl font-bold text-gray-800 mt-1">
                 {resultados?.clima_geral?.indice_global?.concordancia_institucional?.awg_medio ??
+                  '—'}
+              </p>
+              <p className="text-[11px] text-gray-500 mt-0.5">
+                ADM médio:{' '}
+                {resultados?.clima_geral?.indice_global?.concordancia_institucional?.adm_medio ??
                   '—'}
               </p>
             </div>
@@ -603,14 +703,17 @@ export default function Resultados() {
 
           <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
             <h2 className="text-base font-bold text-gray-800 mb-4">
-              Média e Mediana por Dimensão do Clima
+              Mediana e Média por Dimensão do Clima
             </h2>
             <div className="h-80 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={dadosBarrasGeral}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                   <XAxis dataKey="dimensao" tick={{ fontSize: 11, fill: '#334155' }} />
-                  <YAxis domain={[escala.min, escala.max]} tick={{ fontSize: 11, fill: '#334155' }} />
+                  <YAxis
+                    domain={[escala.min, escala.max]}
+                    tick={{ fontSize: 11, fill: '#334155' }}
+                  />
                   <Tooltip />
                   <Legend wrapperStyle={{ fontSize: '12px' }} />
                   <Bar dataKey="Mediana" fill={CORES_CATEGORIAS[0]} radius={[4, 4, 0, 0]} />
@@ -625,13 +728,14 @@ export default function Resultados() {
               <thead className="bg-gray-50 text-gray-600 uppercase border-b border-gray-200">
                 <tr>
                   <th className="px-4 py-3">Dimensão</th>
-                  <th className="px-4 py-3 text-right">Mediana</th>
-                  <th className="px-4 py-3 text-right">Média</th>
-                  <th className="px-4 py-3 text-right">% Favorável</th>
-                  <th className="px-4 py-3 text-right">Ômega (ω)</th>
-                  <th className="px-4 py-3 text-right">Alfa Ord. (α)</th>
-                  <th className="px-4 py-3 text-right">H Mokken</th>
-                  <th className="px-4 py-3 text-right">awg</th>
+                  <th className="px-3 py-3 text-right">Mediana</th>
+                  <th className="px-3 py-3 text-right">Média</th>
+                  <th className="px-3 py-3 text-right">% Fav.</th>
+                  <th className="px-3 py-3 text-right">Ômega (ω)</th>
+                  <th className="px-3 py-3 text-right">Alfa Ord.</th>
+                  <th className="px-3 py-3 text-right">H Mokken</th>
+                  <th className="px-3 py-3 text-right">SRMR</th>
+                  <th className="px-4 py-3 text-right">awg / ADM</th>
                 </tr>
               </thead>
               <tbody>
@@ -641,16 +745,19 @@ export default function Resultados() {
                   return (
                     <tr key={dim} className="border-b border-gray-100">
                       <td className="px-4 py-2.5 font-medium text-gray-800">{dim}</td>
-                      <td className="px-4 py-2.5 text-right">{d.mediana ?? '—'}</td>
-                      <td className="px-4 py-2.5 text-right">{d.media ?? '—'}</td>
-                      <td className="px-4 py-2.5 text-right">{d.percentual_favoravel ?? '—'}%</td>
-                      <td className="px-4 py-2.5 text-right font-semibold text-sky-900">
+                      <td className="px-3 py-2.5 text-right">{d.mediana ?? '—'}</td>
+                      <td className="px-3 py-2.5 text-right">{d.media ?? '—'}</td>
+                      <td className="px-3 py-2.5 text-right">{d.percentual_favoravel ?? '—'}%</td>
+                      <td className="px-3 py-2.5 text-right font-semibold text-sky-900">
                         {ps.omega_ordinal ?? '—'}
                       </td>
-                      <td className="px-4 py-2.5 text-right">{ps.alfa_ordinal ?? '—'}</td>
-                      <td className="px-4 py-2.5 text-right">{ps.h_mokken ?? '—'}</td>
+                      <td className="px-3 py-2.5 text-right">{ps.alfa_ordinal ?? '—'}</td>
+                      <td className="px-3 py-2.5 text-right">{ps.h_mokken ?? '—'}</td>
+                      <td className="px-3 py-2.5 text-right">
+                        {ps.modelo_saturado_3_itens ? '3 itens' : ps.srmr ?? '—'}
+                      </td>
                       <td className="px-4 py-2.5 text-right">
-                        {d.concordancia_global?.awg ?? '—'}
+                        {d.concordancia_global?.awg ?? '—'} / {d.concordancia_global?.adm ?? '—'}
                       </td>
                     </tr>
                   );
@@ -662,100 +769,193 @@ export default function Resultados() {
       )}
 
       {/* =====================================================================
-          ABA 3: VIA 4A — ÁRVORE CONDICIONAL E VARIÁVEIS DEMOGRÁFICAS
+          ABA 3: VIA 4A — ÁRVORE CONDICIONAL, PERMANOVA E FLORESTA CV
       ===================================================================== */}
       {abaAtiva === 'supervisionada' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* PERMANOVA + Importância na Floresta */}
-          <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-4">
-            <h2 className="text-sm font-bold text-gray-800 uppercase tracking-wider">
-              Impacto Multivariado (PERMANOVA e Floresta)
-            </h2>
-
-            <div className="space-y-2.5">
-              {variaveisDemoNomes.map((varDemo, idx) => {
-                const infoD = resultados.demografia[varDemo] || {};
-                const perm = infoD.permanova || {};
-                const ativa = variavelDemoSelecionada === varDemo;
-
-                return (
-                  <button
-                    key={varDemo}
-                    type="button"
-                    onClick={() => setVariavelDemoSelecionada(varDemo)}
-                    className={`w-full text-left p-3 rounded-lg border transition-colors ${
-                      ativa
-                        ? 'bg-sky-50 border-sky-500'
-                        : 'bg-gray-50 border-gray-200 hover:bg-gray-100'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-2 font-bold text-sm text-gray-800">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full"
-                          style={{
-                            backgroundColor: CORES_CATEGORIAS[idx % CORES_CATEGORIAS.length],
-                          }}
-                          aria-hidden="true"
-                        />
-                        <span>{varDemo}</span>
-                      </span>
-                      <span className="text-xs font-semibold text-sky-900">
-                        R² = {perm.R2 ?? 0}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex items-center justify-between text-xs text-gray-500">
-                      <span>p = {perm.p_value ?? 1}</span>
-                      <span>
-                        Importância Floresta: {((infoD.importancia_floresta || 0) * 100).toFixed(1)}%
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="pt-3 border-t border-gray-200 space-y-2">
-              <h3 className="text-xs font-bold text-gray-700 uppercase">
-                Árvore de Inferência Condicional (CTree)
-              </h3>
-              <NoEstruturaArvore
-                no={resultados?.via_supervisionada_4a?.arvore_estrutura}
-              />
-            </div>
-          </div>
-
-          {/* Gráfico comparativo da variável demográfica selecionada */}
-          <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* PERMANOVA (Marginal + Tipo III + PERMDISP) e Árvore */}
+            <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-4">
               <div>
-                <h2 className="text-base font-bold text-gray-800">
-                  Perfil por Categoria: {variavelDemoSelecionada || '—'}
+                <h2 className="text-sm font-bold text-gray-800 uppercase tracking-wider">
+                  Impacto Multivariado (PERMANOVA)
                 </h2>
-                <p className="text-xs text-gray-500">
-                  Médias por dimensão para categorias com efetivo ≥ limite LGPD
+                <p className="text-[11px] text-gray-500 mt-0.5">
+                  R² CV Floresta: <strong>{florestaInfo.r2_validacao_cruzada ?? '—'}</strong> (
+                  {florestaInfo.interpretavel
+                    ? 'ranking interpretável'
+                    : 'baixo poder preditivo fora da amostra'}
+                  )
                 </p>
+              </div>
+
+              <div className="space-y-2.5">
+                {variaveisDemoNomes.map((varDemo, idx) => {
+                  const infoD = resultados.demografia[varDemo] || {};
+                  const perm = infoD.permanova || {};
+                  const ajust = perm.ajustado_pelas_demais || {};
+                  const dispHet = Boolean(perm.dispersao?.dispersao_heterogenea);
+                  const ativa = variavelDemoSelecionada === varDemo;
+
+                  return (
+                    <button
+                      key={varDemo}
+                      type="button"
+                      onClick={() => setVariavelDemoSelecionada(varDemo)}
+                      className={`w-full text-left p-3 rounded-lg border transition-colors ${
+                        ativa
+                          ? 'bg-sky-50 border-sky-500'
+                          : 'bg-gray-50 border-gray-200 hover:bg-gray-100'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-2 font-bold text-sm text-gray-800">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full"
+                            style={{
+                              backgroundColor: CORES_CATEGORIAS[idx % CORES_CATEGORIAS.length],
+                            }}
+                            aria-hidden="true"
+                          />
+                          <span>{varDemo}</span>
+                        </span>
+                        <span className="text-xs font-semibold text-sky-900">
+                          R² = {perm.R2 ?? 0}
+                        </span>
+                      </div>
+
+                      <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[11px] text-gray-500">
+                        <span>p (Holm) = {perm.p_holm ?? perm.p_value ?? 1}</span>
+                        <span>
+                          Tipo III: R²={ajust.R2 ?? 0} (p={ajust.p_holm ?? ajust.p_value ?? 1})
+                        </span>
+                      </div>
+
+                      {dispHet && (
+                        <p className="mt-1 text-[11px] text-sky-900 bg-sky-100/80 px-2 py-0.5 rounded inline-block">
+                          PERMDISP p={perm.dispersao?.p_value}: dispersão heterogênea
+                        </p>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="pt-3 border-t border-gray-200 space-y-2">
+                <h3 className="text-xs font-bold text-gray-700 uppercase">
+                  Árvore de Inferência Condicional (CTree)
+                </h3>
+                <NoEstruturaArvore no={resultados?.via_supervisionada_4a?.arvore_estrutura} />
               </div>
             </div>
 
-            <div className="h-80 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={dadosBarrasDemografia}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="dimensao" tick={{ fontSize: 11, fill: '#334155' }} />
-                  <YAxis domain={[escala.min, escala.max]} tick={{ fontSize: 11, fill: '#334155' }} />
-                  <Tooltip />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  {categoriasDemoAtuais.map((cat, idx) => (
-                    <Bar
-                      key={cat}
-                      dataKey={cat}
-                      fill={CORES_CATEGORIAS[idx % CORES_CATEGORIAS.length]}
-                      radius={[3, 3, 0, 0]}
-                    />
-                  ))}
-                </BarChart>
-              </ResponsiveContainer>
+            {/* Gráfico comparativo da variável demográfica + Interações de 2ª ordem */}
+            <div className="lg:col-span-2 space-y-6">
+              <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-bold text-gray-800">
+                      Perfil por Categoria: {variavelDemoSelecionada || '—'}
+                    </h2>
+                    <p className="text-xs text-gray-500">
+                      Apenas categorias com efetivo ≥ limite LGPD
+                    </p>
+                  </div>
+
+                  <div
+                    role="radiogroup"
+                    aria-label="Métrica do gráfico demográfico"
+                    className="inline-flex p-1 bg-gray-100 rounded-lg border border-gray-200"
+                  >
+                    {[
+                      { valor: 'medianas', rotulo: 'Medianas' },
+                      { valor: 'medias', rotulo: 'Médias' },
+                    ].map((op) => (
+                      <button
+                        key={op.valor}
+                        type="button"
+                        role="radio"
+                        aria-checked={metricaDemoGrafico === op.valor}
+                        onClick={() => setMetricaDemoGrafico(op.valor)}
+                        className={`px-3 py-1 rounded-md text-xs font-semibold ${
+                          metricaDemoGrafico === op.valor
+                            ? 'bg-sky-800 text-white'
+                            : 'text-gray-700 hover:bg-white'
+                        }`}
+                      >
+                        {op.rotulo}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="h-80 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={dadosBarrasDemografia}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="dimensao" tick={{ fontSize: 11, fill: '#334155' }} />
+                      <YAxis
+                        domain={[escala.min, escala.max]}
+                        tick={{ fontSize: 11, fill: '#334155' }}
+                      />
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: '12px' }} />
+                      {categoriasDemoAtuais.map((cat, idx) => (
+                        <Bar
+                          key={cat}
+                          dataKey={cat}
+                          fill={CORES_CATEGORIAS[idx % CORES_CATEGORIAS.length]}
+                          radius={[3, 3, 0, 0]}
+                        />
+                      ))}
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              {interacoes2a.length > 0 && (
+                <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto">
+                  <div className="px-5 py-3 bg-gray-50 border-b border-gray-200">
+                    <h3 className="text-xs font-bold text-gray-800 uppercase">
+                      Interações de 2ª Ordem (Acréscimo sobre o Modelo Aditivo A + B)
+                    </h3>
+                  </div>
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-gray-50 text-gray-600 uppercase border-b border-gray-200">
+                      <tr>
+                        <th className="px-4 py-2.5">Par de Variáveis</th>
+                        <th className="px-4 py-2.5 text-right">ΔR²</th>
+                        <th className="px-4 py-2.5 text-right">F-pseudo</th>
+                        <th className="px-4 py-2.5 text-right">p (Holm)</th>
+                        <th className="px-4 py-2.5 text-center">Significativa</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {interacoes2a.slice(0, 8).map((it, i) => (
+                        <tr key={i} className="border-b border-gray-100">
+                          <td className="px-4 py-2 font-medium text-gray-800">
+                            {(it.par_variaveis || []).join(' × ')}
+                          </td>
+                          <td className="px-4 py-2 text-right">{it.R2}</td>
+                          <td className="px-4 py-2 text-right">{it.F}</td>
+                          <td className="px-4 py-2 text-right">{it.p_holm ?? it.p_value}</td>
+                          <td className="px-4 py-2 text-center">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                it.significativo
+                                  ? 'bg-sky-100 text-sky-900'
+                                  : 'bg-gray-100 text-gray-600'
+                              }`}
+                            >
+                              {it.significativo ? 'Sim' : 'Não'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -767,25 +967,33 @@ export default function Resultados() {
       {abaAtiva === 'clusters' && blocoClusterAtual && (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-            <div className="flex items-center gap-2">
+            <div
+              role="radiogroup"
+              aria-label="Tipo de clusterização"
+              className="inline-flex p-1 bg-gray-100 rounded-lg border border-gray-200"
+            >
               <button
                 type="button"
+                role="radio"
+                aria-checked={tipoClusterAba === 'nivel'}
                 onClick={() => setTipoClusterAba('nivel')}
-                className={`px-4 py-2 rounded-lg text-xs font-semibold ${
+                className={`px-3.5 py-1.5 rounded-md text-xs font-semibold ${
                   tipoClusterAba === 'nivel'
                     ? 'bg-sky-800 text-white'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    : 'text-gray-700 hover:bg-white'
                 }`}
               >
                 Clusters de Nível (k = {resultados?.via_nao_supervisionada_4b?.nivel?.k_otimo})
               </button>
               <button
                 type="button"
+                role="radio"
+                aria-checked={tipoClusterAba === 'formato_centrado'}
                 onClick={() => setTipoClusterAba('formato_centrado')}
-                className={`px-4 py-2 rounded-lg text-xs font-semibold ${
+                className={`px-3.5 py-1.5 rounded-md text-xs font-semibold ${
                   tipoClusterAba === 'formato_centrado'
                     ? 'bg-sky-800 text-white'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    : 'text-gray-700 hover:bg-white'
                 }`}
               >
                 Clusters de Formato Centrado (k ={' '}
@@ -793,12 +1001,29 @@ export default function Resultados() {
               </button>
             </div>
 
-            <div className="text-xs text-gray-600 flex flex-wrap gap-3">
+            <div className="text-xs text-gray-600 flex flex-wrap items-center gap-3">
               <span>
                 <strong>Silhueta:</strong> {blocoClusterAtual.silhueta_media}
               </span>
               <span>
-                <strong>ARI vs. LPA:</strong> {blocoClusterAtual.ari_vs_lpa_sensibilidade ?? '—'}
+                <strong>Gap 1-EP:</strong> k = {blocoClusterAtual.k_sugerido_gap_1se ?? '—'}
+              </span>
+              <span>
+                <strong>ARI vs. GMM:</strong>{' '}
+                {blocoClusterAtual.ari_vs_mistura_gaussiana_pcoa ?? '—'}
+              </span>
+              <span
+                className={`px-2.5 py-0.5 rounded-full font-semibold border ${
+                  blocoClusterAtual.teste_existencia_grupos?.grupos_detectados
+                    ? 'bg-sky-100 text-sky-900 border-sky-300'
+                    : 'bg-gray-100 text-gray-700 border-gray-300 border-dashed'
+                }`}
+              >
+                Teste Nulo: p = {blocoClusterAtual.teste_existencia_grupos?.p_valor ?? '—'} (
+                {blocoClusterAtual.teste_existencia_grupos?.grupos_detectados
+                  ? 'Estrutura sig.'
+                  : 'Nuvem única'}
+                )
               </span>
             </div>
           </div>
@@ -828,18 +1053,23 @@ export default function Resultados() {
                 <p className="text-xs font-semibold text-sky-900">{cl.tipologia_diagnostica}</p>
 
                 <div className="text-xs text-gray-600 space-y-1">
-                  <div>awg médio: {cl.concordancia?.awg_medio ?? '—'}</div>
-                  <div>Jaccard bootstrap: {cl.jaccard_bootstrap}</div>
                   <div>
-                    Maior |Delta de Cliff|: {cl.perfil?.max_abs_delta_cliff} (
-                    {cl.perfil?.dimensao_mais_distintiva || '—'})
+                    awg / ADM: {cl.concordancia?.awg_medio ?? '—'} /{' '}
+                    {cl.concordancia?.adm_medio ?? '—'}
+                  </div>
+                  <div>
+                    Jaccard bootstrap: {cl.jaccard_reamostragem ?? cl.jaccard_bootstrap}
+                  </div>
+                  <div>
+                    Separação cluster vizinho (|δ|):{' '}
+                    {cl.perfil?.delta_cliff_vs_cluster_mais_proximo ?? '—'}
                   </div>
                 </div>
 
                 {(cl.marcadores_demograficos_super_representados || []).length > 0 && (
                   <div className="pt-2 border-t border-gray-100">
                     <p className="text-[11px] font-semibold text-gray-700 mb-1">
-                      Marcadores super-representados (Haberman z ≥ 1,96):
+                      Marcadores super-representados (FDR sig.):
                     </p>
                     <div className="flex flex-wrap gap-1">
                       {cl.marcadores_demograficos_super_representados.slice(0, 4).map((m, i) => (
@@ -847,7 +1077,10 @@ export default function Resultados() {
                           key={`${m.variavel}-${m.categoria}-${i}`}
                           className="text-[11px] px-2 py-0.5 rounded bg-sky-50 text-sky-900 border border-sky-200"
                         >
-                          {m.categoria} (z={m.z_haberman})
+                          {m.categoria}{' '}
+                          {m.z_haberman !== null && m.z_haberman !== undefined
+                            ? `(z=${m.z_haberman})`
+                            : `(${m.faixa_significancia})`}
                         </span>
                       ))}
                     </div>
@@ -858,7 +1091,7 @@ export default function Resultados() {
           </div>
 
           {/* Gráfico ACM (Análise de Correspondências Múltiplas) */}
-          {dadosAcmPorTipo.length > 0 && (
+          {dadosAcmPorSerie.length > 0 && (
             <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-3">
               <div>
                 <h2 className="text-base font-bold text-gray-800">
@@ -871,7 +1104,7 @@ export default function Resultados() {
                   % • Eixo 2 ={' '}
                   {resultados?.via_nao_supervisionada_4b?.nivel?.mapa_acm?.inercia_explicada?.[1] ??
                     0}
-                  %
+                  % (exibindo apenas categorias ≥ limite LGPD)
                 </p>
               </div>
 
@@ -885,12 +1118,12 @@ export default function Resultados() {
                     <Tooltip
                       cursor={{ strokeDasharray: '3 3' }}
                       formatter={(_, __, item) => [
-                        `${item?.payload?.variavel}: ${item?.payload?.categoria}`,
-                        'Categoria',
+                        `${item?.payload?.variavel}: ${item?.payload?.categoria} (n=${item?.payload?.n_categoria ?? '—'})`,
+                        'Ponto ACM',
                       ]}
                     />
                     <Legend wrapperStyle={{ fontSize: '12px' }} />
-                    {dadosAcmPorTipo.map((serie) => (
+                    {dadosAcmPorSerie.map((serie) => (
                       <Scatter
                         key={serie.nomeSerie}
                         name={serie.nomeSerie}
@@ -900,11 +1133,7 @@ export default function Resultados() {
                         {serie.pontos.map((pt, i) => (
                           <Cell
                             key={`cell-${i}`}
-                            fill={
-                              pt.tipo === 'cluster'
-                                ? CORES_CATEGORIAS[1]
-                                : serie.cor
-                            }
+                            fill={pt.tipo === 'cluster' ? CORES_CATEGORIAS[1] : serie.cor}
                           />
                         ))}
                       </Scatter>
@@ -918,26 +1147,27 @@ export default function Resultados() {
       )}
 
       {/* =====================================================================
-          ABA 5: AUDITORIA DE RESPOSTAS DESCONSIDERADAS (ETAPA 1)
+          ABA 5: AUDITORIA DE AUSÊNCIAS, VALORES FORA DA ESCALA E DIF
       ===================================================================== */}
       {abaAtiva === 'auditoria' && (
         <div className="space-y-6">
           <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto">
             <div className="p-4 bg-gray-50 border-b border-gray-200">
               <h2 className="font-bold text-gray-800 text-sm">
-                Frequência de Respostas Desconsideradas por Afirmativa
+                Frequência de Respostas Desconsideradas (NA) por Afirmativa
               </h2>
             </div>
             <table className="w-full text-xs text-left">
               <thead className="bg-gray-50 text-gray-600 uppercase border-b border-gray-200">
                 <tr>
                   <th className="px-4 py-3">Afirmativa</th>
-                  <th className="px-4 py-3">Dimensão</th>
-                  <th className="px-4 py-3 text-right">Válidos</th>
-                  <th className="px-4 py-3 text-right">% Não se aplica</th>
-                  <th className="px-4 py-3 text-right">% Não sei</th>
-                  <th className="px-4 py-3 text-right">% Branco</th>
-                  <th className="px-4 py-3 text-center">No Agrupamento</th>
+                  <th className="px-3 py-3">Dimensão</th>
+                  <th className="px-3 py-3 text-right">Válidos</th>
+                  <th className="px-3 py-3 text-right">% N/A</th>
+                  <th className="px-3 py-3 text-right">% Não sei</th>
+                  <th className="px-3 py-3 text-right">% Branco</th>
+                  <th className="px-3 py-3 text-right">% Fora Escala</th>
+                  <th className="px-4 py-3 text-center">No Cluster</th>
                 </tr>
               </thead>
               <tbody>
@@ -951,16 +1181,19 @@ export default function Resultados() {
                         <td className="px-4 py-2.5 font-medium text-gray-800 max-w-sm truncate">
                           {itemNome}
                         </td>
-                        <td className="px-4 py-2.5 text-gray-600">{st.dimensao}</td>
-                        <td className="px-4 py-2.5 text-right">{st.n_validos}</td>
-                        <td className="px-4 py-2.5 text-right font-semibold text-sky-900">
+                        <td className="px-3 py-2.5 text-gray-600">{st.dimensao}</td>
+                        <td className="px-3 py-2.5 text-right">{st.n_validos}</td>
+                        <td className="px-3 py-2.5 text-right font-semibold text-sky-900">
                           {((st.taxa_nao_se_aplica || 0) * 100).toFixed(1)}%
                         </td>
-                        <td className="px-4 py-2.5 text-right">
+                        <td className="px-3 py-2.5 text-right">
                           {((st.taxa_nao_sei || 0) * 100).toFixed(1)}%
                         </td>
-                        <td className="px-4 py-2.5 text-right">
+                        <td className="px-3 py-2.5 text-right">
                           {((st.taxa_branco || 0) * 100).toFixed(1)}%
+                        </td>
+                        <td className="px-3 py-2.5 text-right">
+                          {((st.taxa_fora_escala || 0) * 100).toFixed(1)}%
                         </td>
                         <td className="px-4 py-2.5 text-center">
                           <span
@@ -970,7 +1203,7 @@ export default function Resultados() {
                                 : 'bg-sky-100 text-sky-800'
                             }`}
                           >
-                            {excluido ? 'Excluído do cluster' : 'Incluído'}
+                            {excluido ? 'Excluído' : 'Incluído'}
                           </span>
                         </td>
                       </tr>
@@ -980,6 +1213,72 @@ export default function Resultados() {
               </tbody>
             </table>
           </div>
+
+          {assocAusencias.length > 0 && (
+            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto">
+              <div className="p-4 bg-gray-50 border-b border-gray-200">
+                <h2 className="font-bold text-gray-800 text-sm">
+                  Fronteiras Funcionais — Ausências Significativamente Associadas à Demografia (FDR)
+                </h2>
+              </div>
+              <table className="w-full text-xs text-left">
+                <thead className="bg-gray-50 text-gray-600 uppercase border-b border-gray-200">
+                  <tr>
+                    <th className="px-4 py-2.5">Afirmativa</th>
+                    <th className="px-4 py-2.5">Variável Demográfica</th>
+                    <th className="px-4 py-2.5 text-right">p (FDR BH)</th>
+                    <th className="px-4 py-2.5 text-right">V de Cramér</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {assocAusencias.map((a, i) => (
+                    <tr key={i} className="border-b border-gray-100">
+                      <td className="px-4 py-2 font-medium text-gray-800">{a.item}</td>
+                      <td className="px-4 py-2 text-gray-600">{a.variavel_demo}</td>
+                      <td className="px-4 py-2 text-right font-semibold text-sky-900">
+                        {a.p_bh ?? a.p_value}
+                      </td>
+                      <td className="px-4 py-2 text-right">{a.v_cramer}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {alertasDif.length > 0 && (
+            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto">
+              <div className="p-4 bg-gray-50 border-b border-gray-200">
+                <h2 className="font-bold text-gray-800 text-sm">
+                  Triagem de Funcionamento Diferencial do Item (DIF — ΔR² ≥ 0,035 e p FDR &lt; 0,05)
+                </h2>
+              </div>
+              <table className="w-full text-xs text-left">
+                <thead className="bg-gray-50 text-gray-600 uppercase border-b border-gray-200">
+                  <tr>
+                    <th className="px-4 py-2.5">Dimensão</th>
+                    <th className="px-4 py-2.5">Afirmativa</th>
+                    <th className="px-4 py-2.5">Variável</th>
+                    <th className="px-4 py-2.5 text-right">ΔR²</th>
+                    <th className="px-4 py-2.5 text-right">p (FDR BH)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {alertasDif.map((d, i) => (
+                    <tr key={i} className="border-b border-gray-100">
+                      <td className="px-4 py-2 text-gray-600">{d.dimensao}</td>
+                      <td className="px-4 py-2 font-medium text-gray-800">{d.item}</td>
+                      <td className="px-4 py-2 text-gray-600">{d.variavel_demo}</td>
+                      <td className="px-4 py-2 text-right font-semibold text-sky-900">
+                        {d.delta_r2}
+                      </td>
+                      <td className="px-4 py-2 text-right">{d.p_bh ?? d.p_value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </div>

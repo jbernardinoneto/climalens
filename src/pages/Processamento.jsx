@@ -29,16 +29,91 @@ const PARAMETROS_METODOLOGICOS_PADRAO = {
   corte_delta_cliff: 0.28,
   corte_jaccard: 0.75,
   k_max: 6,
-  n_perm: 1999,
-  n_boot: 500,
+  n_perm: 999,
+  n_boot: 300,
+  n_sub_arvore: 120,
+  n_sim_nulo: 99,
 };
+
+const parseInteiroSeguro = (valor, padrao) => {
+  if (valor === '' || valor === null || valor === undefined) return padrao;
+  const num = Number(valor);
+  return Number.isFinite(num) ? Math.trunc(num) : padrao;
+};
+
+/**
+ * Componente padronizado para todas as escolhas metodológicas e decisões interativas
+ * entre as fases 1 e 2 (substitui toggles e checkboxes soltos por controle segmentado).
+ */
+function LinhaOpcaoSegmentada({ titulo, descricao, valorAtual, opcoes, onChange, compacto = false }) {
+  return (
+    <div
+      className={`flex flex-col md:flex-row md:items-center justify-between gap-3 ${
+        compacto ? 'py-2.5' : 'py-3.5'
+      } border-b border-gray-200/70 last:border-b-0`}
+    >
+      <div className="space-y-0.5 flex-1 min-w-0">
+        <p className="text-sm font-semibold text-gray-800">{titulo}</p>
+        {descricao && <p className="text-xs text-gray-500 leading-relaxed">{descricao}</p>}
+      </div>
+
+      <div
+        role="radiogroup"
+        aria-label={titulo}
+        className="inline-flex flex-wrap items-center gap-1 p-1 bg-gray-100 rounded-lg border border-gray-200 shrink-0 self-start md:self-center"
+      >
+        {opcoes.map((op) => {
+          const selecionado = valorAtual === op.valor;
+          return (
+            <button
+              key={String(op.valor)}
+              type="button"
+              role="radio"
+              aria-checked={selecionado}
+              onClick={() => onChange(op.valor)}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-sky-400 ${
+                selecionado
+                  ? 'bg-sky-800 text-white shadow-sm'
+                  : 'text-gray-700 hover:bg-white hover:text-sky-900'
+              }`}
+            >
+              {op.rotulo}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Cartão padronizado de seção para manter hierarquia visual uniforme em todo o fluxo.
+ */
+function CartaoSecao({ titulo, subtitulo, destaque = false, children }) {
+  return (
+    <section
+      className={`rounded-xl border shadow-sm overflow-hidden ${
+        destaque ? 'bg-sky-50/40 border-sky-300' : 'bg-white border-gray-200'
+      }`}
+    >
+      <div
+        className={`px-5 py-3.5 border-b ${
+          destaque ? 'bg-sky-50 border-sky-200' : 'bg-gray-50 border-gray-200'
+        }`}
+      >
+        <h3 className="text-sm font-bold text-gray-800">{titulo}</h3>
+        {subtitulo && <p className="text-xs text-gray-500 mt-0.5">{subtitulo}</p>}
+      </div>
+      <div className="p-5">{children}</div>
+    </section>
+  );
+}
 
 export default function Processamento() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const datasets = useLiveQuery(() => db.datasets.toArray());
 
-  // Instância persistente do Web Worker durante a permanência na página
   const workerRef = useRef(null);
   const sessaoPythonAtivaRef = useRef(false);
 
@@ -53,21 +128,24 @@ export default function Processamento() {
   const [progresso, setProgresso] = useState(0);
   const [motorAquecido, setMotorAquecido] = useState(false);
 
-  // Opções gerais e parâmetros metodológicos
+  // Opções metodológicas padronizadas
   const [metodoMedia, setMetodoMedia] = useState('respondente');
   const [metodoPercentual, setMetodoPercentual] = useState('pomp');
+  const [criterioConcordancia, setCriterioConcordancia] = useState('awg_ou_adm');
+  const [exportarMicrodados, setExportarMicrodados] = useState(false);
   const [mostrarAvancado, setMostrarAvancado] = useState(false);
   const [parametros, setParametros] = useState(PARAMETROS_METODOLOGICOS_PADRAO);
 
   // Estado retornado pela Fase 1 e decisões humanas para a Fase 2
   const [diagnostico, setDiagnostico] = useState(null);
+  const [ajustarEscalaNaPausa, setAjustarEscalaNaPausa] = useState(false);
+  const [escalaPausa, setEscalaPausa] = useState({ min: 1, max: 6, corteFavoravel: 4 });
   const [itensExcluidos, setItensExcluidos] = useState([]);
   const [itensInvertidosExtras, setItensInvertidosExtras] = useState([]);
   const [fusoesDemograficas, setFusoesDemograficas] = useState({});
   const [kForcadoNivel, setKForcadoNivel] = useState('');
   const [kForcadoFormato, setKForcadoFormato] = useState('');
 
-  // Encerra o Worker ao desmontar a página
   useEffect(() => {
     return () => {
       if (workerRef.current) {
@@ -87,7 +165,6 @@ export default function Processamento() {
     return workerRef.current;
   };
 
-  // Filtra repositórios que já possuem mapeamento válido na Categorização
   const repositoriosProntos =
     datasets?.filter((d) => {
       const mapa = d.estadoCategorizacao?.mapeamento || d.mapeamento || {};
@@ -96,7 +173,6 @@ export default function Processamento() {
       );
     }) || [];
 
-  // Prepara payload limpo respeitando estadoLimpeza e mapeamento válido
   const extrairPayloadBase = (dataset) => {
     const mapaCompleto =
       dataset.estadoCategorizacao?.mapeamento || dataset.mapeamento || {};
@@ -137,7 +213,6 @@ export default function Processamento() {
     setFeedback(null);
     sessaoPythonAtivaRef.current = false;
 
-    // Pré-aquece o Pyodide em background enquanto o usuário revisa a tela
     const worker = obterOuCriarWorker();
     worker.onmessage = (ev) => {
       if (ev.data?.type === 'MOTOR_PRONTO') {
@@ -152,6 +227,8 @@ export default function Processamento() {
     if (opSalvas) {
       setMetodoMedia(opSalvas.metodoMedia || 'respondente');
       setMetodoPercentual(opSalvas.metodoPercentual || 'pomp');
+      setCriterioConcordancia(opSalvas.criterioConcordancia || 'awg_ou_adm');
+      setExportarMicrodados(Boolean(opSalvas.exportarMicrodados));
       setParametros((prev) => ({
         ...prev,
         corte_na_item: opSalvas.corte_na_item ?? prev.corte_na_item,
@@ -166,10 +243,13 @@ export default function Processamento() {
     } else {
       setMetodoMedia('respondente');
       setMetodoPercentual('pomp');
+      setCriterioConcordancia('awg_ou_adm');
+      setExportarMicrodados(false);
       setParametros(PARAMETROS_METODOLOGICOS_PADRAO);
     }
 
     setDiagnostico(procSalvo?.diagnosticoFase1 || null);
+    setAjustarEscalaNaPausa(false);
     setItensExcluidos([]);
     setItensInvertidosExtras([]);
     setFusoesDemograficas({});
@@ -179,7 +259,7 @@ export default function Processamento() {
     setFase(procSalvo?.resultadosGerais ? 'concluido' : 'preparacao');
   };
 
-  // FASE 1: Executa Etapas 1 e 2 (Diagnóstico de escala, ausências, LGPD e psicometria)
+  // FASE 1: Executa Etapas 1 e 2
   const iniciarFase1Diagnostico = () => {
     setFeedback(null);
     setEtapaEmExecucao('fase1');
@@ -204,10 +284,16 @@ export default function Processamento() {
         setProgresso(100);
         setDiagnostico(payload);
 
-        // Pré-seleciona sugestões automáticas de itens acima do corte de "Não se aplica"
-        setItensExcluidos(
-          payload?.auditoria_ausencias?.itens_sugeridos_excluir_agrupamento || []
-        );
+        const escDet = payload?.escala_detectada || {};
+        setEscalaPausa({
+          min: parseInteiroSeguro(escDet.min, 1),
+          max: parseInteiroSeguro(escDet.max, 6),
+          corteFavoravel: parseInteiroSeguro(escDet.corte_favoravel, 4),
+        });
+        setAjustarEscalaNaPausa(false);
+
+        // Na v3.1.0, nenhum item é excluído automaticamente por padrão: o analista escolhe na pausa
+        setItensExcluidos([]);
         setItensInvertidosExtras([]);
         setFusoesDemograficas({});
         setFase('diagnostico');
@@ -229,6 +315,8 @@ export default function Processamento() {
         opcoes: {
           metodoMedia,
           metodoPercentual,
+          criterioConcordancia,
+          exportarMicrodados,
           ...parametros,
           escalaConfig,
         },
@@ -248,15 +336,38 @@ export default function Processamento() {
         : 'Iniciando agrupamentos supervisionados, não supervisionados e triangulação...'
     );
 
-    const { dadosLimpos, mapeamentoValido, escalaConfig } =
+    const { dadosLimpos, mapeamentoValido, escalaConfig: escalaOriginal } =
       extrairPayloadBase(datasetAtivo);
+
+    // Se o analista ajustou a escala durante a pausa, monta novo escalaConfig explícito
+    let escalaConfigFinal = escalaOriginal;
+    if (!modoDireto && ajustarEscalaNaPausa) {
+      const minNum = parseInteiroSeguro(escalaPausa.min, 1);
+      const maxNum = Math.max(minNum + 1, parseInteiroSeguro(escalaPausa.max, minNum + 5));
+      const opcoes = [];
+      for (let v = minNum; v <= Math.min(maxNum, minNum + 50); v += 1) {
+        opcoes.push(v);
+      }
+      escalaConfigFinal = {
+        ...(escalaOriginal || {}),
+        min: minNum,
+        max: maxNum,
+        opcoes,
+        corte_favoravel: Math.min(
+          maxNum,
+          Math.max(minNum, parseInteiroSeguro(escalaPausa.corteFavoravel, Math.floor((minNum + maxNum) / 2) + 1))
+        ),
+      };
+    }
 
     const opcoesConsolidadas = {
       metodoMedia,
       metodoPercentual,
+      criterioConcordancia,
+      exportarMicrodados,
       ...parametros,
-      escalaConfig,
-      itensExcluidos: modoDireto ? undefined : itensExcluidos,
+      escalaConfig: escalaConfigFinal,
+      itensExcluidos: modoDireto ? [] : itensExcluidos,
       itensInvertidosExtras: modoDireto ? [] : itensInvertidosExtras,
       fusoesDemograficas: modoDireto ? {} : fusoesDemograficas,
       kForcadoNivel: kForcadoNivel ? Number(kForcadoNivel) : null,
@@ -303,7 +414,6 @@ export default function Processamento() {
       }
     };
 
-    // Se a sessão da Fase 1 já está na memória RAM do Worker, envia apenas 'opcoes'
     const payloadEnvio =
       sessaoPythonAtivaRef.current && !modoDireto
         ? { opcoes: opcoesConsolidadas }
@@ -319,17 +429,23 @@ export default function Processamento() {
     });
   };
 
-  // Manipuladores de decisão interativa na tela de Diagnóstico (Fase 1 -> Fase 2)
-  const alternarExclusaoItem = (item) => {
-    setItensExcluidos((prev) =>
-      prev.includes(item) ? prev.filter((i) => i !== item) : [...prev, item]
-    );
+  // Decisões da Pausa Diagnóstica
+  const definirExclusaoItem = (item, excluir) => {
+    setItensExcluidos((prev) => {
+      const jaEsta = prev.includes(item);
+      if (excluir && !jaEsta) return [...prev, item];
+      if (!excluir && jaEsta) return prev.filter((i) => i !== item);
+      return prev;
+    });
   };
 
-  const alternarInversaoExtra = (item) => {
-    setItensInvertidosExtras((prev) =>
-      prev.includes(item) ? prev.filter((i) => i !== item) : [...prev, item]
-    );
+  const definirInversaoExtra = (item, inverter) => {
+    setItensInvertidosExtras((prev) => {
+      const jaEsta = prev.includes(item);
+      if (inverter && !jaEsta) return [...prev, item];
+      if (!inverter && jaEsta) return prev.filter((i) => i !== item);
+      return prev;
+    });
   };
 
   const definirFusaoCategoria = (variavelDemo, catRara, catDestino) => {
@@ -341,7 +457,7 @@ export default function Processamento() {
     });
   };
 
-  // Exportação CSV completa compatível com Excel PT-BR (; e vírgula decimal)
+  // Exportação CSV PT-BR compatível com a estrutura v3.1.0
   const exportarResultados = () => {
     const res = datasetAtivo?.estadoProcessamento?.resultadosGerais;
     if (!res) {
@@ -373,7 +489,6 @@ export default function Processamento() {
       return `${bloco}\n\n`;
     };
 
-    // 1. Psicometria e Clima Geral por Dimensão
     const linhasDimensoes = Object.entries(res.clima_geral?.dimensoes || {}).map(
       ([dim, d]) => ({
         Dimensao: dim,
@@ -392,19 +507,18 @@ export default function Processamento() {
       })
     );
 
-    // 2. Via Supervisionada: PERMANOVA + Importância na Floresta
     const linhasPermanova = Object.entries(res.demografia || {}).map(
       ([variavel, info]) => ({
         Variavel_Demografica: variavel,
-        R2_PERMANOVA: info.permanova?.R2,
-        F_Pseudo: info.permanova?.F,
-        P_Valor: info.permanova?.p_value,
-        Significativo: info.permanova?.significativo,
-        Importancia_Floresta: info.importancia_floresta,
+        R2_Marginal: info.permanova?.R2,
+        P_Holm_Marginal: info.permanova?.p_holm,
+        R2_Ajustado_TipoIII: info.permanova?.ajustado_pelas_demais?.R2,
+        P_Holm_Ajustado: info.permanova?.ajustado_pelas_demais?.p_holm,
+        P_Dispersao_PERMDISP: info.permanova?.dispersao?.p_value,
+        Importancia_Floresta_CV: info.importancia_floresta,
       })
     );
 
-    // 3. Pós-teste Kruskal-Wallis / Dunn / Delta de Cliff
     const linhasPostHoc = [];
     Object.entries(res.demografia || {}).forEach(([variavel, info]) => {
       Object.entries(info.post_hoc || {}).forEach(([dim, st]) => {
@@ -415,15 +529,14 @@ export default function Processamento() {
           Variavel: variavel,
           Dimensao: dim,
           Kruskal_H: st.kw_stat,
-          P_Valor: st.p_value,
+          P_FDR_BH: st.p_bh ?? st.p_value,
           Epsilon2: st.epsilon2,
-          Significativo: st.significativo,
+          Significativo_FDR: st.significativo,
           Medianas_Grupos_LGPD: resumoMedianas,
         });
       });
     });
 
-    // 4. Climas de Grupo Homologados (Triangulação Etapa 5)
     const linhasHomologados = (
       res.triangulacao_homologacao?.climas_de_grupo_homologados || []
     ).map((g) => ({
@@ -435,22 +548,29 @@ export default function Processamento() {
       Regra_ou_Marcadores:
         g.regra_definicao ||
         (g.marcadores_demograficos_super_representados || [])
-          .map((m) => `${m.variavel}=${m.categoria} (z=${m.z_haberman})`)
+          .map((m) => `${m.variavel}=${m.categoria} (${m.faixa_significancia})`)
           .join(' | ') ||
         'Transversal',
       awg_Medio: g.concordancia?.awg_medio,
       ADM_Medio: g.concordancia?.adm_medio,
       Maior_Delta_Cliff_Abs: g.perfil?.max_abs_delta_cliff,
+      Delta_Cluster_Vizinho: g.perfil?.delta_cliff_vs_cluster_mais_proximo ?? '',
       Dimensao_Mais_Distintiva: g.perfil?.dimensao_mais_distintiva,
-      Jaccard_Bootstrap: g.jaccard_bootstrap,
+      Jaccard_Reamostragem: g.jaccard_reamostragem,
     }));
 
     let csvFinal = '';
     csvFinal += montarBlocoCSV('1. CLIMA GERAL E PSICOMETRIA POR DIMENSAO', linhasDimensoes);
-    csvFinal += montarBlocoCSV('2. IMPACTO MULTIVARIADO (PERMANOVA E FLORESTA)', linhasPermanova);
-    csvFinal += montarBlocoCSV('3. DIFERENCAS UNIVARIADAS (KRUSKAL-WALLIS)', linhasPostHoc);
-    csvFinal += montarBlocoCSV('4. CLIMAS DE GRUPO HOMOLOGADOS (5 TRAVAS)', linhasHomologados);
-    csvFinal += montarBlocoCSV('5. BASE INDIVIDUAL COM GRUPOS (ANONIMIZADA LGPD)', res.dados_com_clusters);
+    csvFinal += montarBlocoCSV('2. IMPACTO MULTIVARIADO (PERMANOVA FREEDMAN-LANE E FLORESTA CV)', linhasPermanova);
+    csvFinal += montarBlocoCSV('3. DIFERENCAS UNIVARIADAS (KRUSKAL-WALLIS + FDR)', linhasPostHoc);
+    csvFinal += montarBlocoCSV('4. CLIMAS DE GRUPO HOMOLOGADOS', linhasHomologados);
+
+    if (Array.isArray(res.dados_com_clusters) && res.dados_com_clusters.length > 0) {
+      csvFinal += montarBlocoCSV(
+        '5. BASE INDIVIDUAL COM GRUPOS (ANONIMIZADA LGPD)',
+        res.dados_com_clusters
+      );
+    }
 
     const BOM = '\uFEFF';
     const blob = new Blob([BOM + csvFinal], { type: 'text/csv;charset=utf-8;' });
@@ -487,11 +607,7 @@ export default function Processamento() {
           ) : repositoriosProntos.length === 0 ? (
             <div className="text-center py-10 bg-white border border-gray-200 rounded-xl border-dashed">
               <FileSpreadsheet className="mx-auto h-12 w-12 text-gray-400 mb-3" aria-hidden="true" />
-              <p className="text-gray-500">
-                {t('processingPage.emptyTitle', {
-                  defaultValue: 'Nenhum repositório categorizado disponível.',
-                })}
-              </p>
+              <p className="text-gray-500">Nenhum repositório categorizado disponível.</p>
               <p className="text-sm text-gray-400 mt-1">
                 Conclua a etapa de Categorização antes de iniciar o motor estatístico.
               </p>
@@ -501,8 +617,8 @@ export default function Processamento() {
               {repositoriosProntos.map((dataset) => {
                 const jaProcessado = Boolean(dataset.estadoProcessamento?.resultadosGerais);
                 const actionLabel = jaProcessado
-                  ? t('processingPage.verifyAction', { defaultValue: 'Ver resumo / Reprocessar' })
-                  : t('processingPage.startAction', { defaultValue: 'Configurar análise' });
+                  ? 'Ver resumo / Reprocessar'
+                  : 'Configurar análise';
 
                 return (
                   <div
@@ -542,6 +658,10 @@ export default function Processamento() {
   }
 
   const resFinal = datasetAtivo?.estadoProcessamento?.resultadosGerais;
+  const opcoesKSegmentado = [
+    { valor: '', rotulo: 'Auto' },
+    ...[2, 3, 4, 5, 6].map((k) => ({ valor: String(k), rotulo: `k = ${k}` })),
+  ];
 
   // ============================================================================
   // VISÕES 2, 3, 4 e 5: PREPARAÇÃO -> PROCESSANDO -> DIAGNÓSTICO -> CONCLUÍDO
@@ -574,8 +694,8 @@ export default function Processamento() {
               <span>{datasetAtivo.nome}</span>
             </h1>
             <p className="text-xs text-gray-500 mt-0.5">
-              Processamento 100% local via WebAssembly (Pyodide) •{' '}
-              {motorAquecido ? 'Motor científico carregado em memória' : 'Inicializando ambiente...'}
+              Processamento local em WebAssembly (Pyodide v3.1) •{' '}
+              {motorAquecido ? 'Motor pronto em memória' : 'Inicializando ambiente...'}
             </p>
           </div>
         </div>
@@ -599,7 +719,7 @@ export default function Processamento() {
                 : 'bg-gray-100 text-gray-600 border-gray-200'
             }`}
           >
-            2. Diagnóstico Psicométrico
+            2. Pausa Diagnóstica
           </span>
           <span className="text-gray-400">→</span>
           <span
@@ -620,8 +740,8 @@ export default function Processamento() {
           aria-live="polite"
           className={`px-4 py-3 rounded-lg text-sm font-medium border ${
             feedback.type === 'error'
-              ? 'bg-red-50 text-red-800 border-red-200'
-              : 'bg-sky-50 text-sky-800 border-sky-200'
+              ? 'bg-gray-100 text-gray-900 border-gray-400 border-dashed'
+              : 'bg-sky-50 text-sky-900 border-sky-300'
           }`}
         >
           {feedback.message}
@@ -629,113 +749,80 @@ export default function Processamento() {
       )}
 
       {/* =====================================================================
-          FASE: PREPARAÇÃO E PARÂMETROS METODOLÓGICOS
+          FASE 1: PREPARAÇÃO E PARÂMETROS PADRONIZADOS
       ===================================================================== */}
       {fase === 'preparacao' && (
-        <div className="bg-white p-8 rounded-xl border border-gray-200 shadow-sm space-y-6">
-          <div className="text-center max-w-xl mx-auto space-y-2">
-            <h2 className="text-xl font-bold text-gray-800">
-              Configuração do Protocolo Estatístico
-            </h2>
-            <p className="text-sm text-gray-600">
-              Recomendamos executar primeiro o <strong>Diagnóstico (Fase 1)</strong> para validar a
-              escala detectada, a confiabilidade ordinal das dimensões e o padrão de respostas não
-              aplicáveis antes de formar os grupos.
-            </p>
-          </div>
+        <div className="space-y-6">
+          <CartaoSecao
+            titulo="Escolhas Metodológicas do Protocolo"
+            subtitulo="Defina as convenções de cálculo descritivo, concordância intragrupo e governança antes de iniciar o diagnóstico."
+          >
+            <div className="divide-y divide-gray-200/70">
+              <LinhaOpcaoSegmentada
+                titulo="Cálculo do Índice Global de Clima"
+                descricao="Define se cada dimensão oficial tem o mesmo peso ou se o índice global é ponderado pelo total de afirmativas válidas."
+                valorAtual={metodoMedia}
+                onChange={setMetodoMedia}
+                opcoes={[
+                  { valor: 'respondente', rotulo: 'Peso igual por dimensão' },
+                  { valor: 'itens_dimensao', rotulo: 'Ponderado por itens' },
+                ]}
+              />
 
-          {/* Opções de indicadores descritivos gerais */}
-          <div className="bg-gray-50 border border-gray-200 rounded-xl p-5 max-w-2xl mx-auto space-y-5">
-            <div className="flex items-center gap-2 text-sm font-bold text-gray-700 border-b border-gray-200 pb-2.5">
-              <Sliders size={16} className="text-sky-800" aria-hidden="true" />
-              <span>Indicadores Descritivos do Clima Geral</span>
+              <LinhaOpcaoSegmentada
+                titulo="Formato do Indicador Percentual"
+                descricao="POMP converte linearmente a escala para 0%–100%; Favorabilidade mede a proporção de respostas no polo positivo."
+                valorAtual={metodoPercentual}
+                onChange={setMetodoPercentual}
+                opcoes={[
+                  { valor: 'pomp', rotulo: 'Índice POMP (0–100%)' },
+                  { valor: 'proporcional', rotulo: '% Favoráveis' },
+                ]}
+              />
+
+              <LinhaOpcaoSegmentada
+                titulo="Critério de Concordância Intragrupo (Trava 1)"
+                descricao="awg ou ADM protege contra a inflação do rwg(j) uniforme em escalas assimétricas."
+                valorAtual={criterioConcordancia}
+                onChange={setCriterioConcordancia}
+                opcoes={[
+                  { valor: 'awg_ou_adm', rotulo: 'awg ou ADM (Recomendado)' },
+                  { valor: 'awg_apenas', rotulo: 'Somente awg' },
+                  { valor: 'awg_ou_rwg', rotulo: 'awg ou rwg(j)' },
+                ]}
+              />
+
+              <LinhaOpcaoSegmentada
+                titulo="Microdados Individuais na Exportação CSV (LGPD)"
+                descricao="Por segurança, o relatório exporta apenas tabelas agregadas. Ative apenas para uso interno restrito."
+                valorAtual={exportarMicrodados}
+                onChange={setExportarMicrodados}
+                opcoes={[
+                  { valor: false, rotulo: 'Somente agregados' },
+                  { valor: true, rotulo: 'Incluir linhas anonimizadas' },
+                ]}
+              />
             </div>
+          </CartaoSecao>
 
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-1">
-                <p id="mean-method-label" className="text-sm font-semibold text-gray-800">
-                  Média Global Ponderada por Quantidade de Itens
-                </p>
-                <p id="mean-method-desc" className="text-xs text-gray-500 leading-relaxed">
-                  {metodoMedia === 'respondente'
-                    ? 'Desativado: cada dimensão oficial tem o mesmo peso no índice global do respondente.'
-                    : 'Ativado: o índice global é calculado diretamente sobre todas as afirmativas válidas.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={metodoMedia === 'itens_dimensao'}
-                aria-labelledby="mean-method-label"
-                onClick={() =>
-                  setMetodoMedia((prev) =>
-                    prev === 'respondente' ? 'itens_dimensao' : 'respondente'
-                  )
-                }
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                  metodoMedia === 'itens_dimensao' ? 'bg-sky-800' : 'bg-gray-300'
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                    metodoMedia === 'itens_dimensao' ? 'translate-x-5' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            </div>
-
-            <div className="flex items-start justify-between gap-4 pt-3 border-t border-gray-200/70">
-              <div className="space-y-1">
-                <p id="percent-method-label" className="text-sm font-semibold text-gray-800">
-                  Percentual por Taxa de Respostas Favoráveis
-                </p>
-                <p id="percent-method-desc" className="text-xs text-gray-500 leading-relaxed">
-                  {metodoPercentual === 'pomp'
-                    ? 'Desativado: exibe índice POMP (padronização linear 0% a 100% entre o mínimo e máximo da escala).'
-                    : 'Ativado: exibe a proporção direta de respostas no polo favorável da escala.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={metodoPercentual === 'proporcional'}
-                aria-labelledby="percent-method-label"
-                onClick={() =>
-                  setMetodoPercentual((prev) => (prev === 'pomp' ? 'proporcional' : 'pomp'))
-                }
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                  metodoPercentual === 'proporcional' ? 'bg-sky-800' : 'bg-gray-300'
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                    metodoPercentual === 'proporcional' ? 'translate-x-5' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            </div>
-          </div>
-
-          {/* Parâmetros Metodológicos Avançados (Pontos de Corte) */}
-          <div className="max-w-2xl mx-auto border border-gray-200 rounded-xl overflow-hidden">
+          {/* Parâmetros Numéricos Avançados (Expansível) */}
+          <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
             <button
               type="button"
               onClick={() => setMostrarAvancado((prev) => !prev)}
-              className="w-full p-4 bg-white hover:bg-gray-50 flex items-center justify-between text-sm font-semibold text-gray-700 transition-colors"
+              className="w-full px-5 py-4 bg-gray-50 hover:bg-gray-100 flex items-center justify-between text-sm font-semibold text-gray-800 transition-colors"
             >
               <span className="flex items-center gap-2">
                 <Settings2 size={16} className="text-sky-800" aria-hidden="true" />
-                <span>Pontos de Corte de Homologação e LGPD (Pré-configurados)</span>
+                <span>Pontos de Corte Numéricos de Homologação e LGPD</span>
               </span>
-              <span className="text-xs text-sky-800">
+              <span className="text-xs font-semibold text-sky-800">
                 {mostrarAvancado ? 'Ocultar' : 'Revisar / Editar'}
               </span>
             </button>
 
             {mostrarAvancado && (
-              <div className="p-5 bg-gray-50 border-t border-gray-200 grid grid-cols-1 sm:grid-cols-3 gap-4 text-left">
+              <div className="p-5 border-t border-gray-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">
                     Mínimo por Grupo — LGPD (n)
@@ -754,7 +841,7 @@ export default function Processamento() {
 
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Teto &quot;Não se aplica&quot; Item
+                    Alerta de &quot;Não se aplica&quot; por Item
                   </label>
                   <input
                     type="number"
@@ -771,7 +858,24 @@ export default function Processamento() {
 
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Concordância Mín. (awg)
+                    Teto de Brancos por Respondente
+                  </label>
+                  <input
+                    type="number"
+                    step="0.05"
+                    min={0.1}
+                    max={0.9}
+                    value={parametros.corte_branco_resp}
+                    onChange={(e) =>
+                      setParametros((p) => ({ ...p, corte_branco_resp: Number(e.target.value) }))
+                    }
+                    className="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Concordância Mínima (awg)
                   </label>
                   <input
                     type="number"
@@ -788,19 +892,16 @@ export default function Processamento() {
 
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Efeito Mín. (|Delta de Cliff|)
+                    Efeito Mínimo (|Delta de Cliff|)
                   </label>
                   <input
                     type="number"
-                    step="0.02"
-                    min={0.10}
-                    max={0.80}
+                    step="0.01"
+                    min={0.1}
+                    max={0.8}
                     value={parametros.corte_delta_cliff}
                     onChange={(e) =>
-                      setParametros((p) => ({
-                        ...p,
-                        corte_delta_cliff: Number(e.target.value),
-                      }))
+                      setParametros((p) => ({ ...p, corte_delta_cliff: Number(e.target.value) }))
                     }
                     className="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white"
                   />
@@ -808,7 +909,7 @@ export default function Processamento() {
 
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Estabilidade Jaccard Mín.
+                    Estabilidade Jaccard Mínima
                   </label>
                   <input
                     type="number"
@@ -822,49 +923,32 @@ export default function Processamento() {
                     className="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white"
                   />
                 </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Máx. Clusters Testados (k)
-                  </label>
-                  <input
-                    type="number"
-                    min={3}
-                    max={10}
-                    value={parametros.k_max}
-                    onChange={(e) =>
-                      setParametros((p) => ({ ...p, k_max: Number(e.target.value) || 6 }))
-                    }
-                    className="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white"
-                  />
-                </div>
               </div>
             )}
           </div>
 
-          <div className="flex flex-wrap justify-center items-center gap-4 pt-2">
-            <button
-              type="button"
-              onClick={iniciarFase1Diagnostico}
-              className="px-7 py-3 bg-sky-800 text-white font-bold rounded-lg hover:bg-sky-900 transition-colors inline-flex items-center gap-2 shadow-md focus:outline-none focus:ring-2 focus:ring-sky-400"
-            >
-              <Play size={20} aria-hidden="true" />
-              <span>Passo 1: Diagnosticar Base e Dimensões</span>
-            </button>
-
+          <div className="flex flex-wrap justify-end items-center gap-3 pt-2">
             <button
               type="button"
               onClick={() => iniciarFase2Agrupamentos(true)}
-              className="px-5 py-3 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition-colors inline-flex items-center gap-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400"
+              className="px-5 py-2.5 bg-gray-100 text-gray-700 font-semibold rounded-lg hover:bg-gray-200 transition-colors text-sm focus:outline-none focus:ring-2 focus:ring-sky-400"
             >
-              <span>Executar Tudo Direto (Padrão)</span>
+              Executar Tudo Direto
+            </button>
+            <button
+              type="button"
+              onClick={iniciarFase1Diagnostico}
+              className="px-6 py-2.5 bg-sky-800 text-white font-bold rounded-lg hover:bg-sky-900 transition-colors inline-flex items-center gap-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-sky-400"
+            >
+              <Play size={18} aria-hidden="true" />
+              <span>Passo 1: Diagnosticar Base e Dimensões</span>
             </button>
           </div>
         </div>
       )}
 
       {/* =====================================================================
-          FASE: PROCESSANDO (BARRA DE PROGRESSO EM TEMPO REAL)
+          FASE: PROCESSANDO
       ===================================================================== */}
       {fase === 'processando' && (
         <div
@@ -874,7 +958,7 @@ export default function Processamento() {
           <h2 className="text-xl font-bold text-gray-800">
             {etapaEmExecucao === 'fase1'
               ? 'Executando Fase 1: Auditoria de Escala, Ausências e Psicometria...'
-              : 'Executando Fase 2: Árvore Condicional, Clusters PAM e Bootstrap...'}
+              : 'Executando Fase 2: PERMANOVA, Árvore Condicional, PAM e Reamostragem...'}
           </h2>
 
           <div
@@ -895,21 +979,21 @@ export default function Processamento() {
           <div>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-sky-50 text-sky-800 border border-sky-200">
               <Coffee size={13} className="shrink-0" aria-hidden="true" />
-              <span>Os microdados permanecem 100% no seu navegador</span>
+              <span>Processamento local — nenhum dado sai do navegador</span>
             </span>
           </div>
         </div>
       )}
 
       {/* =====================================================================
-          FASE: DIAGNÓSTICO INTERATIVO (REVISÃO ENTRE ETAPA 2 E ETAPA 3)
+          PAUSA DIAGNÓSTICA (FASE 1 -> FASE 2 COM CONTROLES PADRONIZADOS)
       ===================================================================== */}
       {fase === 'diagnostico' && diagnostico && (
         <div className="space-y-6">
-          {/* Resumo Superior da Escala e Amostra */}
+          {/* Resumo Superior */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-              <p className="text-xs text-gray-500 font-medium uppercase">Respondentes Válidos</p>
+              <p className="text-xs text-gray-500 font-semibold uppercase">Respondentes Válidos</p>
               <p className="text-2xl font-bold text-gray-800 mt-1">
                 {diagnostico.meta_fase1?.n_retido}{' '}
                 <span className="text-sm font-normal text-gray-500">
@@ -917,12 +1001,12 @@ export default function Processamento() {
                 </span>
               </p>
               <p className="text-xs text-gray-500 mt-1">
-                {diagnostico.meta_fase1?.n_excluidos_por_branco} excluído(s) por excesso de branco
+                {diagnostico.meta_fase1?.n_excluidos_por_branco_ou_erro ?? 0} excluído(s) por branco/erro
               </p>
             </div>
 
             <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-              <p className="text-xs text-gray-500 font-medium uppercase">Escala Detectada</p>
+              <p className="text-xs text-gray-500 font-semibold uppercase">Escala Aplicada</p>
               <p className="text-2xl font-bold text-sky-800 mt-1">
                 {diagnostico.escala_detectada?.min} a {diagnostico.escala_detectada?.max}
               </p>
@@ -933,7 +1017,7 @@ export default function Processamento() {
             </div>
 
             <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-              <p className="text-xs text-gray-500 font-medium uppercase">Estrutura Mapeada</p>
+              <p className="text-xs text-gray-500 font-semibold uppercase">Estrutura Mapeada</p>
               <p className="text-2xl font-bold text-gray-800 mt-1">
                 {diagnostico.meta_fase1?.n_dimensoes} dimensões
               </p>
@@ -944,17 +1028,11 @@ export default function Processamento() {
             </div>
 
             <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-              <p className="text-xs text-gray-500 font-medium uppercase">Status de Qualidade</p>
-              <p
-                className={`text-lg font-bold mt-1.5 ${
-                  diagnostico.alertas_revisao_humana?.requer_atencao
-                    ? 'text-amber-700'
-                    : 'text-emerald-700'
-                }`}
-              >
+              <p className="text-xs text-gray-500 font-semibold uppercase">Status da Auditoria</p>
+              <p className="text-lg font-bold text-sky-900 mt-1.5">
                 {diagnostico.alertas_revisao_humana?.requer_atencao
-                  ? 'Revisão Recomendada'
-                  : 'Pronto sem Alertas'}
+                  ? 'Pontos para Revisão'
+                  : 'Sem Alertas Críticos'}
               </p>
               <p className="text-xs text-gray-500 mt-1">
                 Corte ADM da escala:{' '}
@@ -963,46 +1041,122 @@ export default function Processamento() {
             </div>
           </div>
 
-          {/* Alerta caso algum texto na planilha não tenha sido reconhecido */}
-          {Object.keys(diagnostico.escala_detectada?.tokens_nao_reconhecidos || {}).length > 0 && (
-            <div className="p-4 bg-amber-50 border border-amber-300 rounded-xl text-sm text-amber-900 flex items-start gap-3">
-              <AlertCircle size={20} className="shrink-0 mt-0.5" aria-hidden="true" />
-              <div>
-                <p className="font-bold">
-                  Textos fora do dicionário padrão foram desconsiderados como vazios:
-                </p>
-                <p className="text-xs mt-1">
-                  {Object.entries(diagnostico.escala_detectada.tokens_nao_reconhecidos)
-                    .map(([tok, qtd]) => `"${tok}" (${qtd}x)`)
-                    .join(' • ')}
-                  . Se algum deles representar uma nota da escala, mapeie-o no botão Escala da
-                  tela de Categorização.
-                </p>
+          {/* Confirmação/Ajuste de Escala (quando auto-detectada ou com números fora da faixa) */}
+          {(diagnostico.alertas_revisao_humana?.requer_confirmacao_escala ||
+            Object.keys(diagnostico.alertas_revisao_humana?.numeros_fora_da_escala || {}).length >
+              0) && (
+            <CartaoSecao
+              destaque
+              titulo="Verificação da Escala e Valores Fora da Faixa"
+              subtitulo="A escala foi deduzida automaticamente ou foram encontrados números fora das opções esperadas (convertidos em NA)."
+            >
+              <div className="space-y-4">
+                {Object.keys(diagnostico.alertas_revisao_humana?.numeros_fora_da_escala || {})
+                  .length > 0 && (
+                  <div className="p-3 bg-white rounded-lg border border-sky-200 text-xs text-gray-700 space-y-1">
+                    <p className="font-semibold text-sky-900 flex items-center gap-1.5">
+                      <AlertCircle size={15} aria-hidden="true" />
+                      <span>Números fora da escala detectados e desconsiderados como NA:</span>
+                    </p>
+                    <ul className="list-disc pl-5 space-y-0.5">
+                      {Object.entries(diagnostico.alertas_revisao_humana.numeros_fora_da_escala)
+                        .slice(0, 6)
+                        .map(([col, info]) => (
+                          <li key={col}>
+                            <strong>{col}</strong>: {info.quantidade} ocorrência(s) — valores [{info.valores.join(', ')}]
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                )}
+
+                <LinhaOpcaoSegmentada
+                  compacto
+                  titulo={`Confirmar escala ${diagnostico.escala_detectada?.min} a ${diagnostico.escala_detectada?.max}`}
+                  descricao="Escolha ajustar manualmente caso a planilha não tenha registrado alguma nota extrema (ex.: ninguém marcou 1)."
+                  valorAtual={ajustarEscalaNaPausa}
+                  onChange={setAjustarEscalaNaPausa}
+                  opcoes={[
+                    { valor: false, rotulo: 'Manter detectada' },
+                    { valor: true, rotulo: 'Ajustar limites agora' },
+                  ]}
+                />
+
+                {ajustarEscalaNaPausa && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-white p-4 rounded-lg border border-sky-200">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 mb-1">
+                        Menor Nota (Inteiro)
+                      </label>
+                      <input
+                        type="number"
+                        step="1"
+                        value={escalaPausa.min}
+                        onChange={(e) =>
+                          setEscalaPausa((p) => ({
+                            ...p,
+                            min: e.target.value === '' ? '' : parseInteiroSeguro(e.target.value, 0),
+                          }))
+                        }
+                        className="w-full p-2 border border-gray-300 rounded-lg text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 mb-1">
+                        Maior Nota (Inteiro)
+                      </label>
+                      <input
+                        type="number"
+                        step="1"
+                        value={escalaPausa.max}
+                        onChange={(e) =>
+                          setEscalaPausa((p) => ({
+                            ...p,
+                            max: e.target.value === '' ? '' : parseInteiroSeguro(e.target.value, 6),
+                          }))
+                        }
+                        className="w-full p-2 border border-gray-300 rounded-lg text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 mb-1">
+                        Nota Mín. Favorável (≥)
+                      </label>
+                      <input
+                        type="number"
+                        step="1"
+                        value={escalaPausa.corteFavoravel}
+                        onChange={(e) =>
+                          setEscalaPausa((p) => ({
+                            ...p,
+                            corteFavoravel:
+                              e.target.value === '' ? '' : parseInteiroSeguro(e.target.value, 4),
+                          }))
+                        }
+                        className="w-full p-2 border border-gray-300 rounded-lg text-sm"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
+            </CartaoSecao>
           )}
 
-          {/* Tabela 1: Psicometria das Dimensões Oficiais (Etapa 2) */}
-          <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-            <div className="p-4 bg-gray-50 border-b border-gray-200">
-              <h3 className="font-bold text-gray-800">
-                Validação Psicométrica das Dimensões Oficiais (Matriz Policórica)
-              </h3>
-              <p className="text-xs text-gray-500">
-                Referência recomendada: Ômega (ω) e Alfa Ordinal ≥ 0,70 • Escalabilidade H de Mokken
-                ≥ 0,30 • SRMR ≤ 0,08
-              </p>
-            </div>
-            <div className="overflow-x-auto">
+          {/* Tabela Psicométrica das Dimensões Oficiais */}
+          <CartaoSecao
+            titulo="Validação Psicométrica das Dimensões Oficiais (Matriz Policórica)"
+            subtitulo="Referência usual: Ômega (ω) e Alfa Ordinal ≥ 0,70 • Escalabilidade H de Mokken ≥ 0,30 • SRMR ≤ 0,08"
+          >
+            <div className="overflow-x-auto -mx-5 -my-5">
               <table className="w-full text-sm text-left">
                 <thead className="bg-gray-50 text-xs text-gray-600 uppercase border-b border-gray-200">
                   <tr>
-                    <th className="px-4 py-3">Dimensão</th>
+                    <th className="px-5 py-3">Dimensão</th>
                     <th className="px-4 py-3 text-center">Itens</th>
                     <th className="px-4 py-3 text-center">Ômega Ord. (ω)</th>
                     <th className="px-4 py-3 text-center">Alfa Ord. (α)</th>
                     <th className="px-4 py-3 text-center">H de Mokken</th>
-                    <th className="px-4 py-3 text-center">SRMR</th>
+                    <th className="px-5 py-3 text-center">SRMR</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1011,27 +1165,35 @@ export default function Processamento() {
                     const mokkenBaixo = ps.h_mokken !== null && ps.h_mokken < 0.3;
 
                     return (
-                      <tr key={dim} className="border-b border-gray-100">
-                        <td className="px-4 py-2.5 font-medium text-gray-800">{dim}</td>
+                      <tr key={dim} className="border-b border-gray-100 last:border-b-0">
+                        <td className="px-5 py-2.5 font-medium text-gray-800">{dim}</td>
                         <td className="px-4 py-2.5 text-center text-gray-600">{ps.n_itens}</td>
-                        <td
-                          className={`px-4 py-2.5 text-center font-semibold ${
-                            omegaBaixo ? 'text-amber-700' : 'text-emerald-700'
-                          }`}
-                        >
-                          {ps.omega_ordinal ?? '—'}
+                        <td className="px-4 py-2.5 text-center">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded font-semibold text-xs ${
+                              omegaBaixo
+                                ? 'bg-gray-200 text-gray-900 border border-gray-400 border-dashed'
+                                : 'bg-sky-50 text-sky-900'
+                            }`}
+                          >
+                            {ps.omega_ordinal ?? '—'}
+                          </span>
                         </td>
                         <td className="px-4 py-2.5 text-center text-gray-700">
                           {ps.alfa_ordinal ?? '—'}
                         </td>
-                        <td
-                          className={`px-4 py-2.5 text-center font-semibold ${
-                            mokkenBaixo ? 'text-amber-700' : 'text-gray-700'
-                          }`}
-                        >
-                          {ps.h_mokken ?? '—'}
+                        <td className="px-4 py-2.5 text-center">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded font-semibold text-xs ${
+                              mokkenBaixo
+                                ? 'bg-gray-200 text-gray-900 border border-gray-400 border-dashed'
+                                : 'text-gray-700'
+                            }`}
+                          >
+                            {ps.h_mokken ?? '—'}
+                          </span>
                         </td>
-                        <td className="px-4 py-2.5 text-center text-gray-600">
+                        <td className="px-5 py-2.5 text-center text-gray-600 text-xs">
                           {ps.modelo_saturado_3_itens ? 'Saturado (3 itens)' : ps.srmr ?? '—'}
                         </td>
                       </tr>
@@ -1040,136 +1202,99 @@ export default function Processamento() {
                 </tbody>
               </table>
             </div>
-          </div>
+          </CartaoSecao>
 
-          {/* Decisão Interativa A: Possíveis itens negativos não invertidos */}
+          {/* Decisão A: Afirmativas com carga negativa (controle segmentado) */}
           {(diagnostico.alertas_revisao_humana?.possiveis_itens_nao_invertidos || []).length >
             0 && (
-            <div className="bg-amber-50 p-5 rounded-xl border border-amber-300 space-y-3">
-              <div className="flex items-start gap-3 text-amber-900">
-                <AlertCircle size={20} className="shrink-0 mt-0.5" aria-hidden="true" />
-                <div>
-                  <h3 className="font-bold text-sm">
-                    Afirmativas com carga negativa detectadas dentro da dimensão
-                  </h3>
-                  <p className="text-xs mt-0.5">
-                    Marque abaixo caso alguma destas perguntas tenha sentido negativo para que o
-                    motor inverta sua nota antes dos agrupamentos:
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-2 pl-7">
+            <CartaoSecao
+              destaque
+              titulo="Afirmativas com Carga Negativa Detectadas"
+              subtitulo="Indique se alguma destas perguntas possui redação negativa e deve ter a nota invertida antes dos agrupamentos."
+            >
+              <div className="divide-y divide-gray-200/70">
                 {diagnostico.alertas_revisao_humana.possiveis_itens_nao_invertidos.map(
                   ({ dimensao, item }) => (
-                    <label
+                    <LinhaOpcaoSegmentada
+                      compacto
                       key={item}
-                      className="flex items-center gap-2.5 text-sm text-gray-800 cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={itensInvertidosExtras.includes(item)}
-                        onChange={() => alternarInversaoExtra(item)}
-                        className="w-4 h-4 accent-sky-800 rounded"
-                      />
-                      <span>
-                        <strong>[{dimensao}]</strong> {item}
-                      </span>
-                    </label>
+                      titulo={item}
+                      descricao={`Dimensão: ${dimensao}`}
+                      valorAtual={itensInvertidosExtras.includes(item)}
+                      onChange={(val) => definirInversaoExtra(item, val)}
+                      opcoes={[
+                        { valor: false, rotulo: 'Manter sentido direto' },
+                        { valor: true, rotulo: 'Inverter pontuação' },
+                      ]}
+                    />
                   )
                 )}
               </div>
-            </div>
+            </CartaoSecao>
           )}
 
-          {/* Decisão Interativa B: Auditoria de "Não se aplica" e exclusão do agrupamento */}
-          {((diagnostico.auditoria_ausencias?.itens_sugeridos_excluir_agrupamento || []).length >
-            0 ||
+          {/* Decisão B: Itens acima do limiar de "Não se aplica" (controle segmentado) */}
+          {((diagnostico.auditoria_ausencias?.itens_alerta_excesso_na || []).length > 0 ||
             (diagnostico.auditoria_ausencias?.associacoes_significativas_na_demografia || [])
               .length > 0) && (
-            <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-4">
-              <div>
-                <h3 className="font-bold text-gray-800 text-sm">
-                  Auditoria de Alcance (&quot;Não se aplica&quot; / &quot;Não sei&quot;)
-                </h3>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  Itens marcados abaixo ficam fora apenas do cálculo de agrupamento global para não
-                  distorcer perfis, mantendo todas as pessoas na amostra.
-                </p>
-              </div>
-
-              {(diagnostico.auditoria_ausencias?.itens_sugeridos_excluir_agrupamento || []).length >
-                0 && (
-                <div className="space-y-2 bg-gray-50 p-3.5 rounded-lg border border-gray-200">
-                  <p className="text-xs font-semibold text-gray-700">
-                    Itens acima do teto de {(parametros.corte_na_item * 100).toFixed(0)}% de
-                    &quot;Não se aplica&quot; (marque para retirar do agrupamento global):
-                  </p>
-                  {diagnostico.auditoria_ausencias.itens_sugeridos_excluir_agrupamento.map(
-                    (item) => {
+            <CartaoSecao
+              titulo="Auditoria de Alcance ('Não se aplica' / 'Não sei')"
+              subtitulo="Por padrão todos os itens permanecem no agrupamento. Escolha retirar apenas itens restritos que possam distorcer perfis globais."
+            >
+              <div className="space-y-4">
+                {(diagnostico.auditoria_ausencias?.itens_alerta_excesso_na || []).length > 0 && (
+                  <div className="divide-y divide-gray-200/70">
+                    {diagnostico.auditoria_ausencias.itens_alerta_excesso_na.map((item) => {
                       const infoIt = diagnostico.auditoria_ausencias.itens?.[item] || {};
                       return (
-                        <label
+                        <LinhaOpcaoSegmentada
+                          compacto
                           key={item}
-                          className="flex items-center gap-2.5 text-sm text-gray-800 cursor-pointer"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={itensExcluidos.includes(item)}
-                            onChange={() => alternarExclusaoItem(item)}
-                            className="w-4 h-4 accent-sky-800 rounded"
-                          />
-                          <span>
-                            <strong>[{infoIt.dimensao}]</strong> {item} —{' '}
-                            <span className="text-amber-800 font-medium">
-                              {((infoIt.taxa_nao_se_aplica || 0) * 100).toFixed(1)}% N/A
-                            </span>
-                          </span>
-                        </label>
+                          titulo={item}
+                          descricao={`Dimensão: ${infoIt.dimensao} • ${((infoIt.taxa_nao_se_aplica || 0) * 100).toFixed(1)}% "Não se aplica" (${infoIt.n_validos} respostas válidas)`}
+                          valorAtual={itensExcluidos.includes(item)}
+                          onChange={(val) => definirExclusaoItem(item, val)}
+                          opcoes={[
+                            { valor: false, rotulo: 'Manter no agrupamento' },
+                            { valor: true, rotulo: 'Excluir do agrupamento' },
+                          ]}
+                        />
                       );
-                    }
-                  )}
-                </div>
-              )}
+                    })}
+                  </div>
+                )}
 
-              {(diagnostico.auditoria_ausencias?.associacoes_significativas_na_demografia || [])
-                .length > 0 && (
-                <div className="text-xs text-gray-600 space-y-1">
-                  <p className="font-semibold text-gray-700">
-                    Fronteiras funcionais detectadas (Associação significativa do N/A com
-                    demografia):
-                  </p>
-                  <ul className="list-disc pl-5 space-y-1">
-                    {diagnostico.auditoria_ausencias.associacoes_significativas_na_demografia
-                      .slice(0, 6)
-                      .map((assoc, i) => (
-                        <li key={`${assoc.item}-${assoc.variavel_demo}-${i}`}>
-                          <strong>{assoc.variavel_demo}</strong> em <em>&quot;{assoc.item}&quot;</em>{' '}
-                          (p = {assoc.p_value}, V de Cramér = {assoc.v_cramer})
-                        </li>
-                      ))}
-                  </ul>
-                </div>
-              )}
-            </div>
+                {(diagnostico.auditoria_ausencias?.associacoes_significativas_na_demografia || [])
+                  .length > 0 && (
+                  <div className="p-3.5 bg-gray-50 rounded-lg border border-gray-200 text-xs text-gray-600 space-y-1">
+                    <p className="font-semibold text-gray-800">
+                      Fronteiras funcionais confirmadas (Associação significativa de NA com demografia após FDR):
+                    </p>
+                    <ul className="list-disc pl-5 space-y-1">
+                      {diagnostico.auditoria_ausencias.associacoes_significativas_na_demografia
+                        .slice(0, 6)
+                        .map((assoc, i) => (
+                          <li key={`${assoc.item}-${assoc.variavel_demo}-${i}`}>
+                            <strong>{assoc.variavel_demo}</strong> em <em>&quot;{assoc.item}&quot;</em>{' '}
+                            (p FDR = {assoc.p_bh ?? assoc.p_value}, V de Cramér = {assoc.v_cramer})
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </CartaoSecao>
           )}
 
-          {/* Decisão Interativa C: Fusão rápida de categorias demográficas < 5 */}
+          {/* Decisão C: Fusão de categorias demográficas com menos de 5 respondentes */}
           {Object.keys(
             diagnostico.alertas_revisao_humana?.categorias_demograficas_abaixo_fusao || {}
           ).length > 0 && (
-            <div className="bg-white p-5 rounded-xl border border-amber-300 shadow-sm space-y-4">
-              <div>
-                <h3 className="font-bold text-gray-800 text-sm">
-                  Categorias Demográficas com Menos de 5 Respondentes (Proteção Estatística e LGPD)
-                </h3>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  Você pode fundi-las opcionalmente a uma categoria próxima antes de rodar a Árvore
-                  Condicional:
-                </p>
-              </div>
-
-              <div className="space-y-3">
+            <CartaoSecao
+              titulo="Categorias Demográficas Raras (< 5 respondentes)"
+              subtitulo="Opcionalmente, agrupe categorias muito pequenas a uma categoria próxima antes de rodar a Árvore Condicional."
+            >
+              <div className="divide-y divide-gray-200/70">
                 {Object.entries(
                   diagnostico.alertas_revisao_humana.categorias_demograficas_abaixo_fusao
                 ).map(([colDemo, listaRaras]) => {
@@ -1182,23 +1307,24 @@ export default function Processamento() {
                   return listaRaras.map((catRara) => (
                     <div
                       key={`${colDemo}-${catRara}`}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-amber-50/60 rounded-lg border border-amber-200 text-sm"
+                      className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div>
-                        <span className="font-semibold text-gray-800">{colDemo}:</span>{' '}
-                        <span className="text-amber-900">&quot;{catRara}&quot;</span>{' '}
-                        <span className="text-xs text-gray-500">
-                          ({todasContagens[catRara]} resp.)
-                        </span>
+                        <p className="text-sm font-semibold text-gray-800">
+                          {colDemo}: &quot;{catRara}&quot;
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          {todasContagens[catRara]} respondente(s) na base
+                        </p>
                       </div>
                       <select
                         value={fusoesDemograficas[colDemo]?.[catRara] || ''}
                         onChange={(e) =>
                           definirFusaoCategoria(colDemo, catRara, e.target.value)
                         }
-                        className="p-2 border border-gray-300 rounded-lg text-xs bg-white sm:w-64"
+                        className="p-2 border border-gray-300 rounded-lg text-xs bg-white sm:w-64 focus:ring-2 focus:ring-sky-400 outline-none"
                       >
-                        <option value="">Manter separada (não formará folha isolada)</option>
+                        <option value="">Manter separada (não forma folha isolada)</option>
                         {opcoesDestino.map((dest) => (
                           <option key={dest} value={dest}>
                             Agrupar em &quot;{dest}&quot; ({todasContagens[dest]})
@@ -1209,74 +1335,57 @@ export default function Processamento() {
                   ));
                 })}
               </div>
-            </div>
+            </CartaoSecao>
           )}
 
-          {/* Controle opcional de número de clusters e disparo da Fase 2 */}
-          <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-4 text-xs text-gray-600">
-              <div>
-                <label htmlFor="k-nivel-override" className="font-semibold mr-2">
-                  Nº Clusters Nível (PAM):
-                </label>
-                <select
-                  id="k-nivel-override"
-                  value={kForcadoNivel}
-                  onChange={(e) => setKForcadoNivel(e.target.value)}
-                  className="p-1.5 border border-gray-300 rounded-lg bg-white"
-                >
-                  <option value="">Automático (Silhueta + Gap + LGPD)</option>
-                  {[2, 3, 4, 5, 6].map((k) => (
-                    <option key={k} value={String(k)}>
-                      Fixar k = {k}
-                    </option>
-                  ))}
-                </select>
-              </div>
+          {/* Decisão D: Escolhas Finais para a Fase 2 (mesmo padrão segmentado!) */}
+          <CartaoSecao
+            titulo="Opções de Particionamento para a Etapa 2"
+            subtitulo="Deixe em 'Auto' para selecionar k pela maior Silhueta média respeitando o efetivo mínimo LGPD."
+          >
+            <div className="divide-y divide-gray-200/70">
+              <LinhaOpcaoSegmentada
+                compacto
+                titulo="Número de Clusters de Nível (PAM Gower)"
+                descricao="Separa grupos pelo patamar geral de percepção nas dimensões."
+                valorAtual={kForcadoNivel}
+                onChange={setKForcadoNivel}
+                opcoes={opcoesKSegmentado}
+              />
 
-              <div>
-                <label htmlFor="k-formato-override" className="font-semibold mr-2">
-                  Nº Clusters Formato:
-                </label>
-                <select
-                  id="k-formato-override"
-                  value={kForcadoFormato}
-                  onChange={(e) => setKForcadoFormato(e.target.value)}
-                  className="p-1.5 border border-gray-300 rounded-lg bg-white"
-                >
-                  <option value="">Automático</option>
-                  {[2, 3, 4, 5, 6].map((k) => (
-                    <option key={k} value={String(k)}>
-                      Fixar k = {k}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <LinhaOpcaoSegmentada
+                compacto
+                titulo="Número de Clusters de Formato (Centrado na Pessoa)"
+                descricao="Separa grupos pelo contraste entre dimensões, neutralizando otimismo/pessimismo geral."
+                valorAtual={kForcadoFormato}
+                onChange={setKForcadoFormato}
+                opcoes={opcoesKSegmentado}
+              />
             </div>
 
-            <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+            <div className="mt-5 pt-4 border-t border-gray-200 flex flex-wrap items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setFase('preparacao')}
-                className="px-4 py-2.5 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 text-sm"
+                className="px-4 py-2.5 bg-gray-100 text-gray-700 font-semibold rounded-lg hover:bg-gray-200 text-sm"
               >
-                Voltar
+                Voltar aos Parâmetros
               </button>
               <button
                 type="button"
                 onClick={() => iniciarFase2Agrupamentos(false)}
-                className="px-6 py-2.5 bg-sky-800 text-white font-bold rounded-lg hover:bg-sky-900 transition-colors inline-flex items-center gap-2 shadow-md focus:outline-none focus:ring-2 focus:ring-sky-400"
+                className="px-6 py-2.5 bg-sky-800 text-white font-bold rounded-lg hover:bg-sky-900 transition-colors inline-flex items-center gap-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-sky-400"
               >
                 <Play size={18} aria-hidden="true" />
                 <span>Passo 2: Identificar e Homologar Grupos</span>
               </button>
             </div>
-          </div>
+          </CartaoSecao>
         </div>
       )}
 
       {/* =====================================================================
-          FASE: CONCLUÍDO (SÍNTESE EXECUTIVA E NAVEGAÇÃO PARA RESULTADOS)
+          FASE: CONCLUÍDO
       ===================================================================== */}
       {fase === 'concluido' && resFinal && (
         <div className="bg-white p-8 rounded-xl border border-gray-200 shadow-sm space-y-6 text-center">
@@ -1290,15 +1399,14 @@ export default function Processamento() {
             </h2>
             <p className="text-sm text-gray-600 mt-1">
               Escala {resFinal.meta?.escala?.min} a {resFinal.meta?.escala?.max} •{' '}
-              {resFinal.meta?.n_valido_analise} respondentes analisados sem imputação artificial
+              {resFinal.meta?.n_valido_analise} respondentes analisados sem imputação
             </p>
           </div>
 
-          {/* Cartões de síntese rápida da execução */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-left max-w-4xl mx-auto">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-left max-w-4xl mx-auto">
             <div className="p-4 bg-sky-50 border border-sky-200 rounded-xl">
               <p className="text-xs font-semibold text-sky-900 uppercase">
-                Climas Homologados (5 Travas)
+                Climas Homologados
               </p>
               <p className="text-2xl font-bold text-sky-900 mt-1">
                 {resFinal.triangulacao_homologacao?.total_climas_homologados ?? 0}
@@ -1316,7 +1424,7 @@ export default function Processamento() {
                 {(resFinal.via_supervisionada_4a?.folhas_grupos || []).length} folha(s)
               </p>
               <p className="text-xs text-gray-500 mt-0.5">
-                Mínimo LGPD ≥ {resFinal.meta?.opcoes_calculo?.n_min_lgpd || 10}
+                R² CV Floresta: {resFinal.via_supervisionada_4a?.floresta?.r2_validacao_cruzada ?? '—'}
               </p>
             </div>
 
@@ -1328,24 +1436,27 @@ export default function Processamento() {
                 k = {resFinal.via_nao_supervisionada_4b?.nivel?.k_otimo}
               </p>
               <p className="text-xs text-gray-500 mt-0.5">
-                Silhueta: {resFinal.via_nao_supervisionada_4b?.nivel?.silhueta_media}
+                Silhueta: {resFinal.via_nao_supervisionada_4b?.nivel?.silhueta_media} •{' '}
+                {resFinal.via_nao_supervisionada_4b?.nivel?.teste_existencia_grupos?.grupos_detectados
+                  ? 'Estrutura sig.'
+                  : 'Nuvem única'}
               </p>
             </div>
 
             <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl">
               <p className="text-xs font-semibold text-gray-600 uppercase">
-                Tendência Espacial (Hopkins)
+                Hopkins Calibrado
               </p>
               <p className="text-2xl font-bold text-gray-800 mt-1">
-                {resFinal.clima_geral?.indice_global?.hopkins_tendencia_cluster}
+                {resFinal.clima_geral?.indice_global?.hopkins?.H ?? '—'}
               </p>
               <p className="text-xs text-gray-500 mt-0.5">
-                Mediana global: {resFinal.clima_geral?.indice_global?.mediana}
+                p = {resFinal.clima_geral?.indice_global?.hopkins?.p_valor ?? '—'} • Mediana:{' '}
+                {resFinal.clima_geral?.indice_global?.mediana}
               </p>
             </div>
           </div>
 
-          {/* Barra de ações finais */}
           <div className="flex flex-wrap justify-center items-center gap-3 pt-4 border-t border-gray-100">
             <button
               type="button"
@@ -1368,7 +1479,7 @@ export default function Processamento() {
             <button
               type="button"
               onClick={() => navigate('/resultados')}
-              className="flex items-center gap-2 px-6 py-2.5 bg-sky-800 text-white font-bold rounded-lg hover:bg-sky-900 transition-colors shadow-md focus:outline-none focus:ring-2 focus:ring-sky-400"
+              className="flex items-center gap-2 px-6 py-2.5 bg-sky-800 text-white font-bold rounded-lg hover:bg-sky-900 transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-sky-400"
             >
               <BarChart2 size={20} aria-hidden="true" />
               <span>Abrir Painel de Resultados</span>

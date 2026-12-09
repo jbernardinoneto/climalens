@@ -29,12 +29,26 @@ const DIMENSOES_PADRAO = [
   "Qualidade de Vida e Saúde",
 ];
 
+const ATALHOS_ESCALA = [
+  { label: '1 a 5 (Likert 5 pts)', min: 1, max: 5, corteFavoravel: 4 },
+  { label: '1 a 6 (Sem neutro)', min: 1, max: 6, corteFavoravel: 4 },
+  { label: '1 a 7 (Likert 7 pts)', min: 1, max: 7, corteFavoravel: 5 },
+  { label: '0 a 10 (11 pts)', min: 0, max: 10, corteFavoravel: 7 },
+];
+
 const ESCALA_UI_PADRAO = {
   modo: 'auto', // 'auto' | 'manual'
   min: 1,
   max: 6,
   corteFavoravel: 4,
+  apenasNumerosPuros: false,
   mapaTextual: {},
+};
+
+const parseInteiroSeguro = (valor, padrao) => {
+  if (valor === '' || valor === null || valor === undefined) return padrao;
+  const num = Number(valor);
+  return Number.isFinite(num) ? Math.trunc(num) : padrao;
 };
 
 export default function Categorizacao() {
@@ -122,6 +136,7 @@ export default function Categorizacao() {
         setEscalaUI({
           ...ESCALA_UI_PADRAO,
           ...escalaSalva,
+          apenasNumerosPuros: Boolean(escalaSalva.apenasNumerosPuros),
           mapaTextual: escalaSalva.mapaTextual || {},
         });
       } else {
@@ -147,8 +162,7 @@ export default function Categorizacao() {
         if (typeof val === 'number') return;
         const txt = String(val).trim();
         if (!txt) return;
-        // Ignora números puros em string (ex.: "1", "6")
-        if (/^\d+([.,]\d+)?$/.test(txt)) return;
+        if (/^[+-]?\d+([.,]\d+)?$/.test(txt)) return;
         contagemTextos.set(txt, (contagemTextos.get(txt) || 0) + 1);
       });
     });
@@ -233,27 +247,39 @@ export default function Categorizacao() {
     });
   };
 
-  // Monta o objeto escalaConfig no contrato exato esperado pelo pyodideWorker.js
+  // Monta o objeto escalaConfig no contrato exato do pyodideWorker.js v3.1.0
   const construirEscalaConfigWorker = (uiState) => {
     const mapaLimpo = {};
     Object.entries(uiState.mapaTextual || {}).forEach(([chave, val]) => {
       if (val !== '' && val !== null && val !== undefined) {
         const ehNumero = !Number.isNaN(Number(val)) && String(val).trim() !== '';
-        mapaLimpo[chave] = ehNumero ? Number(val) : val;
+        mapaLimpo[chave] = ehNumero ? Math.trunc(Number(val)) : val;
       }
     });
 
+    const apenasNumerosPuros = Boolean(uiState.apenasNumerosPuros);
+
     if (uiState.modo === 'manual') {
-      const minNum = Number(uiState.min) || 1;
-      const maxNum = Math.max(minNum + 1, Number(uiState.max) || 6);
+      const minNum = parseInteiroSeguro(uiState.min, 1);
+      const maxNum = Math.max(minNum + 1, parseInteiroSeguro(uiState.max, minNum + 5));
+      const cortePadrao = Math.floor((minNum + maxNum) / 2) + 1;
       const corteNum = Math.min(
         maxNum,
-        Math.max(minNum, Number(uiState.corteFavoravel) || Math.floor((minNum + maxNum) / 2) + 1)
+        Math.max(minNum, parseInteiroSeguro(uiState.corteFavoravel, cortePadrao))
       );
+
+      const opcoes = [];
+      const limiteLoop = Math.min(maxNum, minNum + 50);
+      for (let v = minNum; v <= limiteLoop; v += 1) {
+        opcoes.push(v);
+      }
+
       return {
         min: minNum,
-        max: maxNum,
+        max: limiteLoop,
+        opcoes,
         corte_favoravel: corteNum,
+        apenasNumerosPuros,
         mapaTextual: mapaLimpo,
       };
     }
@@ -261,7 +287,9 @@ export default function Categorizacao() {
     return {
       min: null,
       max: null,
+      opcoes: null,
       corte_favoravel: null,
+      apenasNumerosPuros,
       mapaTextual: mapaLimpo,
     };
   };
@@ -269,10 +297,12 @@ export default function Categorizacao() {
   const salvarMapeamento = async () => {
     if (!datasetAtivo) return;
 
-    // Filtra apenas entradas válidas ('demo' ou 'dim')
     const mapeamentoLimpo = {};
     Object.entries(mapeamento).forEach(([col, info]) => {
-      if (colunas.includes(col) && (info?.tipo === 'demo' || (info?.tipo === 'dim' && info?.valor))) {
+      if (
+        colunas.includes(col) &&
+        (info?.tipo === 'demo' || (info?.tipo === 'dim' && info?.valor))
+      ) {
         mapeamentoLimpo[col] = info;
       }
     });
@@ -380,6 +410,16 @@ export default function Categorizacao() {
   };
 
   // --- Funções do Modal de Escala ---
+  const aplicarAtalhoEscala = (atalho) => {
+    setEscalaUI((prev) => ({
+      ...prev,
+      modo: 'manual',
+      min: atalho.min,
+      max: atalho.max,
+      corteFavoravel: atalho.corteFavoravel,
+    }));
+  };
+
   const atualizarMapaTextual = (textoOriginal, destino) => {
     setEscalaUI((prev) => {
       const novoMapa = { ...(prev.mapaTextual || {}) };
@@ -390,8 +430,8 @@ export default function Categorizacao() {
   };
 
   const opcoesNotasEscala = useMemo(() => {
-    const min = Number(escalaUI.min) || 1;
-    const max = Math.max(min + 1, Math.min(20, Number(escalaUI.max) || 6));
+    const min = parseInteiroSeguro(escalaUI.min, 1);
+    const max = Math.max(min + 1, Math.min(min + 20, parseInteiroSeguro(escalaUI.max, 6)));
     const lista = [];
     for (let n = min; n <= max; n += 1) {
       lista.push(n);
@@ -521,12 +561,9 @@ export default function Categorizacao() {
           >
             <Sliders size={18} aria-hidden="true" />
             <span>
-              {t('categorizationPage.scaleButton', {
-                defaultValue:
-                  escalaUI.modo === 'manual'
-                    ? `Escala (${escalaUI.min}–${escalaUI.max})`
-                    : 'Escala (Auto)',
-              })}
+              {escalaUI.modo === 'manual'
+                ? `Escala (${escalaUI.min}–${escalaUI.max})`
+                : 'Escala (Auto)'}
             </span>
           </button>
 
@@ -629,9 +666,9 @@ export default function Categorizacao() {
                       }}
                       className={`w-full p-2 border rounded-lg outline-none transition-colors focus:ring-2 focus:ring-sky-400 text-sm ${
                         isDemo
-                          ? 'bg-amber-50 border-amber-400 text-amber-900 font-medium'
+                          ? 'bg-sky-50 border-sky-400 text-sky-900 font-medium'
                           : isDim
-                            ? 'bg-sky-100 border-sky-400 text-sky-900 font-medium'
+                            ? 'bg-sky-100 border-sky-500 text-sky-950 font-medium'
                             : 'bg-gray-50 border-gray-200 text-gray-600'
                       }`}
                     >
@@ -699,7 +736,7 @@ export default function Categorizacao() {
                         })}
                         className={`flex items-center justify-center gap-2 px-3 py-1.5 w-full rounded-lg text-sm font-medium border transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 ${
                           isInvertida
-                            ? 'bg-amber-100 border-amber-400 text-amber-900 hover:bg-amber-200'
+                            ? 'bg-sky-800 border-sky-800 text-white hover:bg-sky-900'
                             : 'bg-gray-50 border-gray-200 text-gray-600 hover:bg-gray-100'
                         }`}
                       >
@@ -798,7 +835,7 @@ export default function Categorizacao() {
                     <button
                       type="button"
                       onClick={() => removerDimensao(dim)}
-                      className="p-1.5 text-gray-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
+                      className="p-1.5 text-gray-500 hover:text-sky-900 hover:bg-sky-100 rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
                       title={t('categorizationPage.deleteDimensionTitle', {
                         defaultValue: 'Remover dimensão',
                       })}
@@ -874,9 +911,9 @@ export default function Categorizacao() {
                         key={categoria}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
                           critico
-                            ? 'bg-red-50 text-red-800 border-red-300'
+                            ? 'bg-gray-200 text-gray-900 border-gray-500 border-dashed'
                             : alertaLgpd
-                              ? 'bg-amber-50 text-amber-800 border-amber-300'
+                              ? 'bg-sky-50 text-sky-900 border-sky-400 border-dashed'
                               : 'bg-white text-gray-700 border-gray-300'
                         }`}
                         title={
@@ -889,6 +926,8 @@ export default function Categorizacao() {
                       >
                         <span>{categoria}</span>
                         <strong>({total})</strong>
+                        {critico && <span className="text-[10px] uppercase">• fundir</span>}
+                        {alertaLgpd && <span className="text-[10px] uppercase">• &lt;10 LGPD</span>}
                       </span>
                     );
                   })}
@@ -974,7 +1013,7 @@ export default function Categorizacao() {
                   <span>Configuração da Escala e Textos</span>
                 </h2>
                 <p className="text-sm text-gray-500">
-                  Compatível com escalas de qualquer amplitude (ex.: 1 a 5, 1 a 6, 1 a 7)
+                  Compatível com escalas de qualquer amplitude (ex.: 1 a 5, 1 a 6, 1 a 7, 0 a 10)
                 </p>
               </div>
               <button
@@ -1003,8 +1042,8 @@ export default function Categorizacao() {
                   >
                     <div className="font-semibold text-sm text-gray-800">Detecção Automática</div>
                     <p className="text-xs text-gray-500 mt-1">
-                      Deduz o mínimo, o máximo e o ponto de favorabilidade diretamente das respostas
-                      da planilha.
+                      Deduz o mínimo, o máximo e o ponto de favorabilidade na Fase 1, pedindo
+                      confirmação antes dos agrupamentos.
                     </p>
                   </button>
 
@@ -1018,13 +1057,37 @@ export default function Categorizacao() {
                     }`}
                   >
                     <div className="font-semibold text-sm text-gray-800">
-                      Definição Manual Fixa
+                      Definição Manual Fixa (Recomendado)
                     </div>
                     <p className="text-xs text-gray-500 mt-1">
-                      Fixa explicitamente os limites (útil caso nenhuma pessoa tenha marcado a nota
-                      mínima 1 na amostra).
+                      Fixa explicitamente os inteiros da escala e trata qualquer número fora da
+                      faixa como ausente (com alerta).
                     </p>
                   </button>
+                </div>
+
+                {/* Atalhos rápidos de escala */}
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {ATALHOS_ESCALA.map((atalho) => {
+                    const ativo =
+                      escalaUI.modo === 'manual' &&
+                      parseInteiroSeguro(escalaUI.min, -999) === atalho.min &&
+                      parseInteiroSeguro(escalaUI.max, -999) === atalho.max;
+                    return (
+                      <button
+                        key={atalho.label}
+                        type="button"
+                        onClick={() => aplicarAtalhoEscala(atalho)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                          ativo
+                            ? 'bg-sky-800 text-white border-sky-800'
+                            : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-sky-50 hover:border-sky-300'
+                        }`}
+                      >
+                        {atalho.label}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {escalaUI.modo === 'manual' && (
@@ -1034,14 +1097,18 @@ export default function Categorizacao() {
                         htmlFor="scale-min"
                         className="block text-xs font-semibold text-gray-700 mb-1"
                       >
-                        Menor Nota (Discordo tot.)
+                        Menor Nota (Inteiro)
                       </label>
                       <input
                         id="scale-min"
                         type="number"
+                        step="1"
                         value={escalaUI.min}
                         onChange={(e) =>
-                          setEscalaUI((prev) => ({ ...prev, min: Number(e.target.value) }))
+                          setEscalaUI((prev) => ({
+                            ...prev,
+                            min: e.target.value === '' ? '' : parseInteiroSeguro(e.target.value, 0),
+                          }))
                         }
                         className="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white"
                       />
@@ -1052,14 +1119,18 @@ export default function Categorizacao() {
                         htmlFor="scale-max"
                         className="block text-xs font-semibold text-gray-700 mb-1"
                       >
-                        Maior Nota (Concordo plen.)
+                        Maior Nota (Inteiro)
                       </label>
                       <input
                         id="scale-max"
                         type="number"
+                        step="1"
                         value={escalaUI.max}
                         onChange={(e) =>
-                          setEscalaUI((prev) => ({ ...prev, max: Number(e.target.value) }))
+                          setEscalaUI((prev) => ({
+                            ...prev,
+                            max: e.target.value === '' ? '' : parseInteiroSeguro(e.target.value, 6),
+                          }))
                         }
                         className="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white"
                       />
@@ -1075,11 +1146,13 @@ export default function Categorizacao() {
                       <input
                         id="scale-fav"
                         type="number"
+                        step="1"
                         value={escalaUI.corteFavoravel}
                         onChange={(e) =>
                           setEscalaUI((prev) => ({
                             ...prev,
-                            corteFavoravel: Number(e.target.value),
+                            corteFavoravel:
+                              e.target.value === '' ? '' : parseInteiroSeguro(e.target.value, 4),
                           }))
                         }
                         className="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white"
@@ -1087,6 +1160,42 @@ export default function Categorizacao() {
                     </div>
                   </div>
                 )}
+
+                {/* Interruptor: aceitar apenas números puros */}
+                <div className="flex items-start justify-between gap-4 p-3.5 bg-gray-50 rounded-xl border border-gray-200">
+                  <div className="space-y-0.5">
+                    <p id="strict-numbers-label" className="text-sm font-semibold text-gray-800">
+                      Aceitar apenas números puros na planilha
+                    </p>
+                    <p className="text-xs text-gray-500">
+                      Quando ativado, ignora rótulos textuais e números com descrição (ex.: &quot;6
+                      - Concordo&quot;), convertendo qualquer texto não mapeado abaixo em vazio
+                      (NA).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(escalaUI.apenasNumerosPuros)}
+                    aria-labelledby="strict-numbers-label"
+                    onClick={() =>
+                      setEscalaUI((prev) => ({
+                        ...prev,
+                        apenasNumerosPuros: !prev.apenasNumerosPuros,
+                      }))
+                    }
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                      escalaUI.apenasNumerosPuros ? 'bg-sky-800' : 'bg-gray-300'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                        escalaUI.apenasNumerosPuros ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
               </div>
 
               {/* Tratamento de respostas em texto detectadas nas afirmativas */}
@@ -1097,10 +1206,9 @@ export default function Categorizacao() {
                     {textosEncontradosNasDimensoes.length})
                   </p>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    O motor já reconhece automaticamente expressões em português (como{' '}
-                    <em>&quot;Concordo plenamente&quot;</em>, <em>&quot;6 - Concordo&quot;</em> e{' '}
-                    <em>&quot;Não se aplica&quot;</em>). Caso o órgão use alguma nomenclatura
-                    própria, ajuste abaixo.
+                    {escalaUI.apenasNumerosPuros
+                      ? 'Modo estrito ativo: textos deixados em "Automático" serão desconsiderados (NA), exceto se você atribuir uma nota explícita abaixo.'
+                      : 'O motor já reconhece automaticamente expressões em português (como "Concordo plenamente", "6 - Concordo" e "Não se aplica"). Ajuste abaixo se o órgão usar nomenclatura própria.'}
                   </p>
                 </div>
 
@@ -1121,10 +1229,15 @@ export default function Categorizacao() {
                           className="flex items-center justify-between gap-3 p-2.5 bg-gray-50 rounded-lg border border-gray-100"
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="text-sm font-medium text-gray-800 truncate" title={texto}>
+                            <div
+                              className="text-sm font-medium text-gray-800 truncate"
+                              title={texto}
+                            >
                               {texto}
                             </div>
-                            <span className="text-xs text-gray-500">{frequencia} ocorrência(s)</span>
+                            <span className="text-xs text-gray-500">
+                              {frequencia} ocorrência(s)
+                            </span>
                           </div>
 
                           <label htmlFor={selectTxtId} className="sr-only">
@@ -1136,7 +1249,11 @@ export default function Categorizacao() {
                             onChange={(e) => atualizarMapaTextual(texto, e.target.value)}
                             className="p-2 border border-gray-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-sky-800 outline-none w-56"
                           >
-                            <option value="">Automático (reconhecimento do motor)</option>
+                            <option value="">
+                              {escalaUI.apenasNumerosPuros
+                                ? 'Automático (desconsiderar / NA)'
+                                : 'Automático (reconhecimento do motor)'}
+                            </option>
                             <optgroup label="Desconsiderar na nota (vira vazio / NaN)">
                               <option value="NA_ESTRUTURAL">
                                 Desconsiderar — &quot;Não se aplica&quot;
