@@ -48,6 +48,146 @@ const CORES_CATEGORIAS = [
   '#6C757D',
 ];
 
+// v3.1.2: nomes dos critérios de concordância enviados pelo worker
+const ROTULOS_CRITERIO_CONCORDANCIA = {
+  relativa_permutacao: 'Relativa por permutação',
+  awg_ou_adm: 'awg ou ADM',
+  awg_apenas: 'Somente awg',
+  awg_ou_rwg: 'awg ou rwg(j)',
+};
+
+// v3.1.2: folha marcada como grupo de referência (maioria da amostra)
+const ehGrupoReferencia = (grp) => Boolean(grp?.checklist_homologacao?.grupo_referencia_maioria);
+
+// v3.1.2: leitura curta das tipologias novas
+const explicarTipologia = (tipologia, pctMaxFolha) => {
+  const texto = String(tipologia || '');
+  const inter = texto.endsWith('Interseccional')
+    ? ' A regra combina duas ou mais variáveis demográficas.'
+    : '';
+  if (texto.startsWith('Grupo de Referência')) {
+    return `Folha com mais de ${pctMaxFolha}% da amostra. Não é uma rejeição: é o grupo de referência da comparação e, por isso, não é homologada como clima de grupo.`;
+  }
+  if (texto.startsWith('Clima de Grupo Estrutural')) {
+    return `Passou nas travas e está sobrerrepresentada em um cluster de nível (p BH < alfa e z ≥ 1,96).${inter}`;
+  }
+  if (texto.startsWith('Clima de Grupo Demográfico Homogêneo')) {
+    return `Passou nas travas, sem sobrerrepresentação em cluster de nível.${inter}`;
+  }
+  return null;
+};
+
+/**
+ * v3.1.2: concordância relativa por permutação (awg do grupo × awg de grupos sorteados
+ * com o mesmo n). Não mostra nada em resultados sem esse teste (critérios alternativos).
+ */
+function ResumoConcordanciaRelativa({ concordancia, variante = 'chips' }) {
+  const rel = concordancia?.concordancia_relativa;
+  if (!rel) return null;
+
+  if (!rel.aplicavel) {
+    return variante === 'chips' ? (
+      <span className="px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-200 text-gray-600 font-medium">
+        Concordância relativa: não aplicável
+      </span>
+    ) : (
+      <div>Concordância relativa: não aplicável</div>
+    );
+  }
+
+  const ok = Boolean(rel.concordancia_relativa_ok);
+  if (variante === 'chips') {
+    return (
+      <>
+        <span className="px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-900 font-medium">
+          awg referência: {rel.awg_referencia_media ?? '—'} (p95 {rel.awg_referencia_p95 ?? '—'})
+        </span>
+        <span
+          className={`px-2.5 py-1 rounded-lg font-medium border ${
+            ok
+              ? 'bg-sky-100 border-sky-300 text-sky-900'
+              : 'bg-gray-100 border-gray-400 border-dashed text-gray-700'
+          }`}
+        >
+          p conc. relativa: {rel.p_valor ?? '—'} ({rel.n_sorteios ?? '—'} sorteios)
+        </span>
+      </>
+    );
+  }
+
+  return (
+    <div>
+      awg grupo × referência: {rel.awg_grupo ?? '—'} × {rel.awg_referencia_media ?? '—'} • p ={' '}
+      <span className={ok ? 'font-semibold text-sky-900' : ''}>{rel.p_valor ?? '—'}</span>
+    </div>
+  );
+}
+
+/**
+ * v3.1.2: p da concordância relativa em cada dimensão (lista recolhível).
+ */
+function PConcordanciaPorDimensao({ concordancia }) {
+  const porDim = concordancia?.por_dimensao || {};
+  const linhas = Object.entries(porDim).filter(
+    ([, info]) => info?.p_concordancia_relativa !== undefined
+  );
+  if (linhas.length === 0) return null;
+  return (
+    <details className="text-[11px] text-gray-600">
+      <summary className="cursor-pointer font-semibold text-gray-700">
+        p da concordância relativa por dimensão
+      </summary>
+      <ul className="mt-1 space-y-0.5">
+        {linhas.map(([dim, info]) => (
+          <li key={dim} className="flex justify-between gap-2">
+            <span>{dim}</span>
+            <span className={info.homogeneo ? 'font-semibold text-sky-900' : ''}>
+              {info.p_concordancia_relativa ?? '—'}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/**
+ * v3.1.2: associação da folha com os clusters de nível (tabela 2 × k, BH entre folhas,
+ * resíduo ajustado de Haberman). z vazio = célula abaixo do mínimo LGPD.
+ */
+function AssociacaoClustersNivel({ assoc }) {
+  if (!assoc) {
+    return (
+      <p className="text-xs text-gray-500">
+        Associação com os clusters de nível não calculada (a árvore não dividiu ou há um só
+        cluster).
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-wrap gap-2 text-xs">
+      <span
+        className={`px-2.5 py-1 rounded-lg font-medium border ${
+          assoc.sobrerrepresentada
+            ? 'bg-sky-100 border-sky-300 text-sky-900'
+            : 'bg-gray-100 border-gray-400 border-dashed text-gray-700'
+        }`}
+      >
+        Cluster sobrerrepresentado: {assoc.cluster_sobrerrepresentado ?? 'nenhum'}
+      </span>
+      <span className="px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-900 font-medium">
+        z máx.: {assoc.z_haberman_max ?? 'suprimido (LGPD)'} ({assoc.faixa_z})
+      </span>
+      <span className="px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-900 font-medium">
+        p = {assoc.p_value} • p BH = {assoc.p_bh}
+      </span>
+      <span className="px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-900 font-medium">
+        V de Cramér: {assoc.v_cramer}
+      </span>
+    </div>
+  );
+}
+
 function NoEstruturaArvore({ no, profundidade = 0 }) {
   if (!no) return null;
 
@@ -320,6 +460,13 @@ export default function Resultados() {
   const interacoes2a = resultados?.via_supervisionada_4a?.permanova_interacoes_2a_ordem || [];
   const alertasDif = resultados?.auditoria_qualidade?.alertas_dif || [];
   const assocAusencias = resultados?.auditoria_qualidade?.ausencias_associadas_demografia || [];
+  // v3.1.2: grupo de referência e critério da concordância institucional
+  const pctMaxFolha = Math.round(
+    (datasetAtivo?.estadoProcessamento?.opcoesCalculo?.max_prop_folha_clima ?? 0.5) * 100
+  );
+  const nGruposReferencia = candidatosRejeitados.filter(ehGrupoReferencia).length;
+  const criterioInstitucional =
+    resultados?.clima_geral?.indice_global?.concordancia_institucional?.criterio;
 
   // VISÃO 2: Painel de Resultados
   return (
@@ -397,6 +544,12 @@ export default function Resultados() {
                 estabilidade por reamostragem e efetivo mínimo LGPD (n ≥{' '}
                 {resultados?.triangulacao_homologacao?.criterios_aplicados?.n_min_lgpd || 10}).
               </p>
+              {nGruposReferencia > 0 && (
+                <p className="text-xs text-gray-500 max-w-2xl mx-auto">
+                  A folha com mais de {pctMaxFolha}% da amostra é o grupo de referência e aparece
+                  na auditoria abaixo, sem ser uma rejeição.
+                </p>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -448,7 +601,11 @@ export default function Resultados() {
                       </p>
 
                       <div className="mt-2.5 pt-2 border-t border-gray-200/70 flex items-center justify-between text-[11px] text-gray-600">
-                        <span>awg: {grp.concordancia?.awg_medio ?? '—'}</span>
+                        <span>
+                          awg: {grp.concordancia?.awg_medio ?? '—'}
+                          {grp.concordancia?.concordancia_relativa?.p_valor != null &&
+                            ` (p ${grp.concordancia.concordancia_relativa.p_valor})`}
+                        </span>
                         <span>
                           |δ|: {grp.perfil?.delta_cliff_vs_cluster_mais_proximo ?? grp.perfil?.max_abs_delta_cliff ?? '—'}
                         </span>
@@ -474,12 +631,18 @@ export default function Resultados() {
                         {grupoSelecionado.regra_definicao ||
                           `Cluster ${grupoSelecionado.codigo_curto} (n = ${grupoSelecionado.n})`}
                       </p>
+                      {explicarTipologia(grupoSelecionado.tipologia_diagnostica, pctMaxFolha) && (
+                        <p className="text-xs text-gray-500 mt-1">
+                          {explicarTipologia(grupoSelecionado.tipologia_diagnostica, pctMaxFolha)}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap gap-2 text-xs">
                       <span className="px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-900 font-medium">
                         awg: {grupoSelecionado.concordancia?.awg_medio ?? '—'}
                       </span>
+                      <ResumoConcordanciaRelativa concordancia={grupoSelecionado.concordancia} />
                       <span className="px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-900 font-medium">
                         ADM: {grupoSelecionado.concordancia?.adm_medio ?? '—'}
                       </span>
@@ -490,6 +653,16 @@ export default function Resultados() {
                       </span>
                     </div>
                   </div>
+
+                  {/* v3.1.2: associação da folha com os clusters de nível */}
+                  {grupoSelecionado.associacao_clusters_nivel !== undefined && (
+                    <div className="space-y-2">
+                      <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wider">
+                        Associação com os Clusters de Nível
+                      </h3>
+                      <AssociacaoClustersNivel assoc={grupoSelecionado.associacao_clusters_nivel} />
+                    </div>
+                  )}
 
                   {/* Gráfico de Radar (Grupo vs. Instituição) */}
                   <div className="h-72 w-full">
@@ -536,6 +709,7 @@ export default function Resultados() {
                           <th className="px-3 py-2 text-right">% Favorável</th>
                           <th className="px-3 py-2 text-right">Delta de Cliff</th>
                           <th className="px-3 py-2 text-right">IC 95%</th>
+                          <th className="px-3 py-2 text-right">p Conc. Relativa</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -561,6 +735,10 @@ export default function Resultados() {
                               <td className="px-3 py-2 text-right text-gray-500">
                                 [{pDim.ic95_delta_cliff?.[0]}, {pDim.ic95_delta_cliff?.[1]}]
                               </td>
+                              <td className="px-3 py-2 text-right text-gray-700">
+                                {grupoSelecionado.concordancia?.por_dimensao?.[dim]
+                                  ?.p_concordancia_relativa ?? '—'}
+                              </td>
                             </tr>
                           );
                         })}
@@ -581,14 +759,22 @@ export default function Resultados() {
                 className="w-full px-5 py-3.5 bg-gray-50 hover:bg-gray-100 flex items-center justify-between text-xs font-bold text-gray-700 uppercase tracking-wider"
               >
                 <span>
-                  Grupos Candidatos Não Homologados ({candidatosRejeitados.length}) — Auditoria das
-                  Travas
+                  Grupos Candidatos Não Homologados ({candidatosRejeitados.length}
+                  {nGruposReferencia > 0 && `, dos quais ${nGruposReferencia} de referência`}) —
+                  Auditoria das Travas
                 </span>
                 <span className="text-sky-800">{mostrarRejeitados ? 'Ocultar' : 'Inspecionar'}</span>
               </button>
 
               {mostrarRejeitados && (
                 <div className="overflow-x-auto border-t border-gray-200">
+                  {nGruposReferencia > 0 && (
+                    <p className="px-5 py-2.5 text-xs text-sky-900 bg-sky-50 border-b border-sky-200">
+                      O grupo de referência reúne mais de {pctMaxFolha}% da amostra. Ele não foi
+                      rejeitado: é o termo de comparação dos demais grupos e, por isso, não é
+                      homologado como clima de grupo.
+                    </p>
+                  )}
                   <table className="w-full text-xs text-left">
                     <thead className="bg-gray-50 text-gray-600 uppercase border-b border-gray-200">
                       <tr>
@@ -596,6 +782,7 @@ export default function Resultados() {
                         <th className="px-4 py-2.5">Diagnóstico</th>
                         <th className="px-3 py-2.5 text-center">n</th>
                         <th className="px-3 py-2.5 text-center">Concordância</th>
+                        <th className="px-3 py-2.5 text-center">Cluster de Nível</th>
                         <th className="px-3 py-2.5 text-center">Efeito / Estrutura</th>
                         <th className="px-3 py-2.5 text-center">Estabilidade</th>
                         <th className="px-3 py-2.5 text-center">LGPD</th>
@@ -615,17 +802,44 @@ export default function Resultados() {
                             {ok ? 'OK' : 'Falhou'}
                           </span>
                         );
+                        const referencia = ehGrupoReferencia(rej);
+                        const pRel = rej.concordancia?.concordancia_relativa?.p_valor;
+                        const assoc = rej.associacao_clusters_nivel;
                         return (
-                          <tr key={rej.id_grupo} className="border-b border-gray-100">
+                          <tr
+                            key={rej.id_grupo}
+                            className={`border-b border-gray-100 ${referencia ? 'bg-sky-50/50' : ''}`}
+                          >
                             <td className="px-4 py-2.5 font-semibold text-gray-800">
                               {rej.id_grupo}
                             </td>
                             <td className="px-4 py-2.5 text-gray-600">
                               {rej.tipologia_diagnostica}
+                              {referencia && (
+                                <div className="mt-1 space-y-0.5">
+                                  <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-100 text-sky-900 border border-sky-300">
+                                    Referência — não é rejeição
+                                  </span>
+                                  <p className="text-[11px] text-gray-500">
+                                    Nas demais travas:{' '}
+                                    {chk.aprovado_todas_travas_antes_regra_referencia
+                                      ? 'passaria'
+                                      : 'não passaria'}
+                                  </p>
+                                </div>
+                              )}
                             </td>
                             <td className="px-3 py-2.5 text-center">{rej.n}</td>
                             <td className="px-3 py-2.5 text-center">
                               {selo(chk.concordancia_interna_ok)}
+                              {pRel != null && (
+                                <div className="text-[11px] text-gray-500 mt-0.5">p = {pRel}</div>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 text-center text-gray-600">
+                              {assoc
+                                ? `${assoc.cluster_sobrerrepresentado ?? 'nenhum'} (${assoc.faixa_z}; p BH ${assoc.p_bh})`
+                                : '—'}
                             </td>
                             <td className="px-3 py-2.5 text-center">
                               {selo(chk.tamanho_efeito_moderado_ok)}
@@ -698,6 +912,14 @@ export default function Resultados() {
                 {resultados?.clima_geral?.indice_global?.concordancia_institucional?.adm_medio ??
                   '—'}
               </p>
+              {criterioInstitucional && (
+                <p className="text-[11px] text-gray-500 mt-0.5">
+                  Critério:{' '}
+                  {ROTULOS_CRITERIO_CONCORDANCIA[criterioInstitucional] || criterioInstitucional}
+                  {criterioInstitucional === 'awg_apenas' &&
+                    ' (amostra inteira: só descritivo, sem teste relativo)'}
+                </p>
+              )}
             </div>
           </div>
 
@@ -1057,6 +1279,7 @@ export default function Resultados() {
                     awg / ADM: {cl.concordancia?.awg_medio ?? '—'} /{' '}
                     {cl.concordancia?.adm_medio ?? '—'}
                   </div>
+                  <ResumoConcordanciaRelativa concordancia={cl.concordancia} variante="linha" />
                   <div>
                     Jaccard bootstrap: {cl.jaccard_reamostragem ?? cl.jaccard_bootstrap}
                   </div>
@@ -1065,6 +1288,8 @@ export default function Resultados() {
                     {cl.perfil?.delta_cliff_vs_cluster_mais_proximo ?? '—'}
                   </div>
                 </div>
+
+                <PConcordanciaPorDimensao concordancia={cl.concordancia} />
 
                 {(cl.marcadores_demograficos_super_representados || []).length > 0 && (
                   <div className="pt-2 border-t border-gray-100">

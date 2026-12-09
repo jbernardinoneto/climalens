@@ -25,7 +25,9 @@ const PARAMETROS_METODOLOGICOS_PADRAO = {
   min_itens_dim: 0.50,
   corte_branco_resp: 0.30,
   n_min_lgpd: 10,
-  corte_awg: 0.70,
+  corte_awg: 0.70, // v3.1.2: só decide nos critérios alternativos (awg_ou_adm, awg_apenas, awg_ou_rwg)
+  n_perm_concordancia: 499, // v3.1.2: sorteios da concordância relativa
+  max_prop_folha_clima: 0.50, // v3.1.2: folha acima desta fração da amostra = grupo de referência
   corte_delta_cliff: 0.28,
   corte_jaccard: 0.75,
   k_max: 6,
@@ -131,7 +133,7 @@ export default function Processamento() {
   // Opções metodológicas padronizadas
   const [metodoMedia, setMetodoMedia] = useState('respondente');
   const [metodoPercentual, setMetodoPercentual] = useState('pomp');
-  const [criterioConcordancia, setCriterioConcordancia] = useState('awg_ou_adm');
+  const [criterioConcordancia, setCriterioConcordancia] = useState('relativa_permutacao');
   const [exportarMicrodados, setExportarMicrodados] = useState(false);
   const [mostrarAvancado, setMostrarAvancado] = useState(false);
   const [parametros, setParametros] = useState(PARAMETROS_METODOLOGICOS_PADRAO);
@@ -227,7 +229,7 @@ export default function Processamento() {
     if (opSalvas) {
       setMetodoMedia(opSalvas.metodoMedia || 'respondente');
       setMetodoPercentual(opSalvas.metodoPercentual || 'pomp');
-      setCriterioConcordancia(opSalvas.criterioConcordancia || 'awg_ou_adm');
+      setCriterioConcordancia(opSalvas.criterioConcordancia || 'relativa_permutacao');
       setExportarMicrodados(Boolean(opSalvas.exportarMicrodados));
       setParametros((prev) => ({
         ...prev,
@@ -236,6 +238,8 @@ export default function Processamento() {
         corte_branco_resp: opSalvas.corte_branco_resp ?? prev.corte_branco_resp,
         n_min_lgpd: opSalvas.n_min_lgpd ?? prev.n_min_lgpd,
         corte_awg: opSalvas.corte_awg ?? prev.corte_awg,
+        n_perm_concordancia: opSalvas.n_perm_concordancia ?? prev.n_perm_concordancia,
+        max_prop_folha_clima: opSalvas.max_prop_folha_clima ?? prev.max_prop_folha_clima,
         corte_delta_cliff: opSalvas.corte_delta_cliff ?? prev.corte_delta_cliff,
         corte_jaccard: opSalvas.corte_jaccard ?? prev.corte_jaccard,
         k_max: opSalvas.k_max ?? prev.k_max,
@@ -243,7 +247,7 @@ export default function Processamento() {
     } else {
       setMetodoMedia('respondente');
       setMetodoPercentual('pomp');
-      setCriterioConcordancia('awg_ou_adm');
+      setCriterioConcordancia('relativa_permutacao');
       setExportarMicrodados(false);
       setParametros(PARAMETROS_METODOLOGICOS_PADRAO);
     }
@@ -552,6 +556,8 @@ export default function Processamento() {
           .join(' | ') ||
         'Transversal',
       awg_Medio: g.concordancia?.awg_medio,
+      awg_Referencia_Media: g.concordancia?.concordancia_relativa?.awg_referencia_media,
+      P_Concordancia_Relativa: g.concordancia?.concordancia_relativa?.p_valor,
       ADM_Medio: g.concordancia?.adm_medio,
       Maior_Delta_Cliff_Abs: g.perfil?.max_abs_delta_cliff,
       Delta_Cluster_Vizinho: g.perfil?.delta_cliff_vs_cluster_mais_proximo ?? '',
@@ -782,11 +788,12 @@ export default function Processamento() {
 
               <LinhaOpcaoSegmentada
                 titulo="Critério de Concordância Intragrupo (Trava 1)"
-                descricao="awg ou ADM protege contra a inflação do rwg(j) uniforme em escalas assimétricas."
+                descricao="A concordância relativa compara o awg do grupo com o de grupos sorteados ao acaso, com o mesmo número de pessoas (passa se p < alfa). Os critérios alternativos usam o corte absoluto de awg."
                 valorAtual={criterioConcordancia}
                 onChange={setCriterioConcordancia}
                 opcoes={[
-                  { valor: 'awg_ou_adm', rotulo: 'awg ou ADM (Recomendado)' },
+                  { valor: 'relativa_permutacao', rotulo: 'Relativa por permutação (Recomendado)' },
+                  { valor: 'awg_ou_adm', rotulo: 'awg ou ADM' },
                   { valor: 'awg_apenas', rotulo: 'Somente awg' },
                   { valor: 'awg_ou_rwg', rotulo: 'awg ou rwg(j)' },
                 ]}
@@ -877,6 +884,11 @@ export default function Processamento() {
                   <label className="block text-xs font-semibold text-gray-700 mb-1">
                     Concordância Mínima (awg)
                   </label>
+                  {criterioConcordancia === 'relativa_permutacao' && (
+                    <p className="text-[11px] text-gray-500 mb-1">
+                      Não decide na concordância relativa; vale só nos critérios alternativos.
+                    </p>
+                  )}
                   <input
                     type="number"
                     step="0.05"
@@ -888,6 +900,47 @@ export default function Processamento() {
                     }
                     className="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white"
                   />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Sorteios da Concordância Relativa
+                  </label>
+                  <input
+                    type="number"
+                    step="100"
+                    min={99}
+                    max={4999}
+                    value={parametros.n_perm_concordancia}
+                    disabled={criterioConcordancia !== 'relativa_permutacao'}
+                    onChange={(e) =>
+                      setParametros((p) => ({
+                        ...p,
+                        n_perm_concordancia: parseInteiroSeguro(e.target.value, 499),
+                      }))
+                    }
+                    className="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white disabled:bg-gray-100 disabled:text-gray-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Fração Máxima da Amostra para Clima de Grupo
+                  </label>
+                  <input
+                    type="number"
+                    step="0.05"
+                    min={0.3}
+                    max={0.9}
+                    value={parametros.max_prop_folha_clima}
+                    onChange={(e) =>
+                      setParametros((p) => ({ ...p, max_prop_folha_clima: Number(e.target.value) }))
+                    }
+                    className="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white"
+                  />
+                  <p className="text-[11px] text-gray-500 mt-1">
+                    Folha da árvore acima desta fração vira grupo de referência e não é homologada.
+                  </p>
                 </div>
 
                 <div>

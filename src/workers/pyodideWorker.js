@@ -7,7 +7,7 @@ let motorPyodide = null;
 let promessaInicializacao = null;
 
 /**
- * Motor Estatístico Consolidado (v3.1.0) embarcado via String.raw
+ * Motor Estatístico Consolidado (v3.1.2) embarcado via String.raw
  * para preservar expressões regulares sem interferência de escape do JavaScript.
  */
 const SCRIPT_MOTOR_ESTATISTICO = String.raw`
@@ -41,30 +41,35 @@ REGEX_NUMERO_COM_ROTULO = re.compile(r"^([+-]?\d+(?:[.,]\d+)?)\s*[-–—.:)]\s*
 # Expressões de ausência/desconsideração (aceitam prefixo numérico opcional, ex.: "0 - Não se aplica")
 PADROES_DESCONSIDERADOS = [
     (
-        re.compile(r"^(?:[+-]?\d+\s*[-–—.:)]\s*)?(nao se aplica|n\s*/\s*a|nsa|nao aplicavel|sem aplicacao)$"),
+        re.compile(r"^(?:[+-]?\d+\s*[-–—.:)]?\s*)?(nao se aplica|n\s*/\s*a|nsa|nao aplicavel|sem aplicacao)$"),
         "NA_ESTRUTURAL",
     ),
     (
-        re.compile(r"^(?:[+-]?\d+\s*[-–—.:)]\s*)?(nao sei|ns|ns\s*/\s*nr|sem opiniao|nao conheco|desconheco|nao tenho opiniao|nao sei avaliar)$"),
+        re.compile(r"^(?:[+-]?\d+\s*[-–—.:)]?\s*)?(nao sei|ns|ns\s*/\s*nr|sem opiniao|nao conheco|desconheco|nao tenho opiniao|nao sei avaliar)$"),
         "NAO_SEI",
     ),
     (
-        re.compile(r"^(?:[+-]?\d+\s*[-–—.:)]\s*)?(prefiro nao responder|prefiro nao informar|prefiro nao opinar|recusa)$"),
+        re.compile(r"^(?:[+-]?\d+\s*[-–—.:)]?\s*)?(prefiro nao responder|prefiro nao informar|prefiro nao opinar|recusa)$"),
         "PREFIRO_NAO_RESP",
     ),
 ]
 
 # Âncoras semânticas para escalas textuais puras de 4, 5, 6, 7+ pontos (-100 a +100)
+# v3.1.1: "nunca" e "sempre" isolados não capturam mais "quase nunca" / "quase sempre"
+# (antes "Quase nunca" valia o mesmo que "Nunca"). Para manter os rótulos de frequência
+# distintos e simétricos: Nunca -100, Quase nunca -70, Raramente -50, Às vezes 0,
+# Frequentemente +50, Quase sempre +70, Sempre +100.
 ANCORAS_POLARIDADE_TEXTO = [
-    (re.compile(r"(discordo totalmente|discordo plenamente|totalmente insatisfeito|muito insatisfeito|pessimo|nunca|jamais)"), -100),
-    (re.compile(r"(discordo muito|fortemente em desacordo|bastante insatisfeito|raramente|quase nunca)"), -70),
+    (re.compile(r"(discordo totalmente|discordo plenamente|totalmente insatisfeito|muito insatisfeito|pessimo|(?<!quase )nunca|jamais)"), -100),
+    (re.compile(r"(discordo muito|fortemente em desacordo|bastante insatisfeito|quase nunca)"), -70),
     (re.compile(r"^(discordo|insatisfeito|ruim|desfavoravel|pouco frequente)$"), -50),
+    (re.compile(r"(raramente)"), -50),
     (re.compile(r"(discordo parcialmente|discordo um pouco|discordo pouco|tendo a discordar|levemente insatisfeito|parcialmente insatisfeito)"), -25),
     (re.compile(r"(nem concordo nem discordo|neutro|indiferente|regular|as vezes|eventualmente|mais ou menos|nao concordo nem discordo)"), 0),
     (re.compile(r"(concordo parcialmente|concordo um pouco|concordo pouco|tendo a concordar|levemente satisfeito|parcialmente satisfeito)"), 25),
     (re.compile(r"^(concordo|satisfeito|bom|favoravel|frequente|frequentemente)$"), 50),
     (re.compile(r"(concordo muito|fortemente de acordo|bastante satisfeito|muito bom|otimo|quase sempre)"), 70),
-    (re.compile(r"(concordo plenamente|concordo totalmente|totalmente satisfeito|plenamente satisfeito|muito satisfeito|excelente|sempre)"), 100),
+    (re.compile(r"(concordo plenamente|concordo totalmente|totalmente satisfeito|plenamente satisfeito|muito satisfeito|excelente|(?<!quase )sempre)"), 100),
 ]
 
 
@@ -107,6 +112,19 @@ def normalizar_texto(val):
     return re.sub(r"\s+", " ", s_ascii.lower()).strip()
 
 
+def normalizar_rotulo_resposta(val):
+    """
+    v3.1.1: normalização usada só para reconhecer rótulos de resposta (ausências, âncoras e mapa textual).
+    Além de normalizar_texto, troca pontuação de frase (. , ; : ! ?) por espaço, para que
+    "Nem concordo, nem discordo" e "Não se aplica." sejam reconhecidos em vez de virarem branco.
+    """
+    s = normalizar_texto(val)
+    if not s:
+        return ""
+    s = re.sub(r"[.,;:!?]+", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
 def parametrizar_opcoes(opcoes_raw):
     padrao = {
         "metodoMedia": "respondente",              # 'respondente' | 'itens_dimensao'
@@ -119,7 +137,9 @@ def parametrizar_opcoes(opcoes_raw):
         "n_min_fusao_demo": 5,                     # Alerta de categoria demográfica muito pequena
         "n_min_lgpd": 10,                          # Mínimo estrito de folha, cluster, célula exposta e ACM
         "alpha_sig": 0.05,                         # Nível de significância global
-        "criterioConcordancia": "awg_ou_adm",      # 'awg_ou_adm' (padrão robusto a assimetria) | 'awg_apenas' | 'awg_ou_rwg'
+        "criterioConcordancia": "relativa_permutacao",  # v3.1.2: 'relativa_permutacao' (padrão) | 'awg_ou_adm' | 'awg_apenas' | 'awg_ou_rwg'
+        "n_perm_concordancia": 499,                # v3.1.2: sorteios de grupos aleatórios de mesmo tamanho (concordância relativa)
+        "max_prop_folha_clima": 0.50,              # v3.1.2: folha acima desta fração da amostra = grupo de referência (não homologa)
         "corte_awg": 0.70,                         # Limiar mínimo de concordância intragrupo (awg / rwg)
         "corte_delta_cliff": 0.28,                 # Tamanho de efeito mínimo moderado (|Delta de Cliff|)
         "corte_jaccard": 0.75,                     # Estabilidade mínima por reamostragem
@@ -264,7 +284,7 @@ def classificar_celula_bruta(val, mapa_custom_norm, apenas_numeros_puros=False):
         return ("NUMERICO", v, str(val))
 
     s_orig = str(val).strip()
-    s_norm = normalizar_texto(s_orig)
+    s_norm = normalizar_rotulo_resposta(s_orig)
     if not s_norm:
         return ("DESCONSIDERADO", "BRANCO", "")
 
@@ -313,7 +333,7 @@ def codificar_itens_escala_dinamica(df_bruto, cols_dim, itens_invertidos, escala
     escala_cfg = escala_cfg or {}
     apenas_numeros_puros = bool(escala_cfg.get("apenasNumerosPuros", False))
     mapa_custom = escala_cfg.get("mapaTextual") or {}
-    mapa_custom_norm = {normalizar_texto(k): v for k, v in mapa_custom.items()}
+    mapa_custom_norm = {normalizar_rotulo_resposta(k): v for k, v in mapa_custom.items()}
 
     tokens_colunas = {}
     contagens_num = {}
@@ -1201,6 +1221,107 @@ def calcular_concordancia_intragrupo(
     }
 
 
+def preparar_referencia_concordancia(df_notas, mapa_dim_itens, info_escala):
+    """
+    v3.1.2: prepara a matriz de itens para a concordância relativa por permutação.
+    Guarda, para cada dimensão, as colunas dos seus itens na matriz.
+    """
+    cols = [c for lista in mapa_dim_itens.values() for c in lista]
+    X = df_notas[cols].to_numpy(dtype=float)
+    pos = {c: i for i, c in enumerate(cols)}
+    dims = list(mapa_dim_itens.keys())
+    idx_dims = [np.array([pos[c] for c in mapa_dim_itens[d]], dtype=int) for d in dims]
+    return {"X": X, "dims": dims, "idx_dims": idx_dims, "L": float(info_escala["min"]), "H": float(info_escala["max"])}
+
+
+def _awg_dimensoes_subconjunto(ref, indices_pos):
+    """
+    awg por dimensão (média do awg dos itens com 3+ respostas) e awg médio entre dimensões,
+    com as mesmas regras de calcular_concordancia_intragrupo, em forma vetorizada.
+    """
+    sub = ref["X"][indices_pos]
+    L, H = ref["L"], ref["H"]
+    valido = ~np.isnan(sub)
+    nj = valido.sum(axis=0).astype(float)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        media = np.nansum(sub, axis=0) / nj
+        s2 = np.nansum((sub - media[None, :]) ** 2, axis=0) / (nj - 1.0)
+        s2_max = (((H + L) * media - media ** 2 - H * L) * nj) / (nj - 1.0)
+        awg = np.where(
+            s2 < 1e-9,
+            1.0,
+            np.where(s2_max > 1e-9, np.clip(1.0 - 2.0 * s2 / s2_max, -1.0, 1.0), np.nan),
+        )
+    awg = np.where(nj >= 3, awg, np.nan)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        awg_dims = np.array([np.nanmean(awg[ix]) if np.any(~np.isnan(awg[ix])) else np.nan for ix in ref["idx_dims"]])
+        awg_medio = float(np.nanmean(awg_dims)) if np.any(~np.isnan(awg_dims)) else np.nan
+    return awg_dims, awg_medio
+
+
+def anexar_concordancia_relativa(conc_obj, ref, indices_pos, n_perm, rng, alpha_sig=0.05):
+    """
+    v3.1.2: concordância RELATIVA por permutação.
+    Pergunta: o grupo concorda mais do que grupos sorteados ao acaso, com o mesmo número de pessoas?
+    Estatística: awg (desconta o efeito teto, ao contrário do AD_M). p unilateral =
+    (nº de sorteios com awg >= awg do grupo + 1) / (n_perm + 1), no awg médio e em cada dimensão.
+    Os valores absolutos de awg, AD_M e rwg(j) continuam no objeto, só como descritivos.
+    """
+    idx = np.asarray(indices_pos, dtype=int)
+    n_total = ref["X"].shape[0]
+    m = len(idx)
+    dims = ref["dims"]
+    if m < 3 or m >= n_total or n_perm < 1:
+        conc_obj["concordancia_relativa"] = {
+            "aplicavel": False,
+            "p_valor": None,
+            "concordancia_relativa_ok": False,
+        }
+        return conc_obj
+
+    obs_dims, obs_medio = _awg_dimensoes_subconjunto(ref, idx)
+    sim_dims = np.empty((n_perm, len(dims)), dtype=float)
+    sim_medio = np.empty(n_perm, dtype=float)
+    for b in range(n_perm):
+        sorteio = rng.permutation(n_total)[:m]
+        sim_dims[b], sim_medio[b] = _awg_dimensoes_subconjunto(ref, sorteio)
+
+    def _p(obs, sim):
+        if obs is None or math.isnan(obs):
+            return None
+        sim_v = sim[~np.isnan(sim)]
+        return float((np.sum(sim_v >= obs - 1e-12) + 1.0) / (len(sim_v) + 1.0))
+
+    p_medio = _p(obs_medio, sim_medio)
+    n_dims_validas, n_dims_homog = 0, 0
+    for j, dim in enumerate(dims):
+        p_dim = _p(obs_dims[j], sim_dims[:, j])
+        info_dim = conc_obj["por_dimensao"].get(dim)
+        if info_dim is None:
+            continue
+        info_dim["awg_referencia_media"] = round(float(np.nanmean(sim_dims[:, j])), 4) if np.any(~np.isnan(sim_dims[:, j])) else None
+        info_dim["p_concordancia_relativa"] = round(p_dim, 5) if p_dim is not None else None
+        info_dim["homogeneo"] = bool(p_dim is not None and p_dim < alpha_sig)
+        if info_dim.get("adm") is not None:
+            n_dims_validas += 1
+            n_dims_homog += int(info_dim["homogeneo"])
+
+    conc_obj["criterio_aplicado"] = "relativa_permutacao"
+    conc_obj["proporcao_dimensoes_homogeneas"] = round(n_dims_homog / float(n_dims_validas), 4) if n_dims_validas > 0 else 0.0
+    conc_obj["concordancia_relativa"] = {
+        "aplicavel": True,
+        "estatistica": "awg medio entre dimensoes",
+        "awg_grupo": round(obs_medio, 4) if not math.isnan(obs_medio) else None,
+        "awg_referencia_media": round(float(np.nanmean(sim_medio)), 4) if np.any(~np.isnan(sim_medio)) else None,
+        "awg_referencia_p95": round(float(np.nanpercentile(sim_medio, 95)), 4) if np.any(~np.isnan(sim_medio)) else None,
+        "n_sorteios": int(n_perm),
+        "p_valor": round(p_medio, 5) if p_medio is not None else None,
+        "concordancia_relativa_ok": bool(p_medio is not None and p_medio < alpha_sig),
+    }
+    return conc_obj
+
+
 def calcular_icc_particao(escores_brutos_df, rotulos_particao):
     rotulos = np.asarray(rotulos_particao)
     res_icc = {}
@@ -1365,6 +1486,14 @@ def analise_univariada_demografia(escores_bruto_med, df_demo, alpha_sig, rng, n_
         for (c, d), pb in zip(chaves, p_bh):
             resultados[c][d]["p_bh"] = round(pb, 5)
             resultados[c][d]["significativo"] = bool(pb < alpha_sig)
+            # v3.1.1: trava (gatekeeping) do Dunn. Um par só é significativo se o Kruskal-Wallis
+            # da mesma variável e dimensão passou no BH global. Sem isso, metade das bases
+            # simuladas sem efeito exibia algum par "significativo".
+            kw_ok = resultados[c][d]["significativo"]
+            resultados[c][d]["dunn_liberado_pelo_kw"] = bool(kw_ok)
+            for par in resultados[c][d]["pares_dunn"]:
+                par["significativo_sem_trava_kw"] = bool(par.get("significativo", False))
+                par["significativo"] = bool(kw_ok and par.get("significativo", False))
     return resultados
 
 
@@ -2137,40 +2266,72 @@ def subamostragem_estabilidade_folhas_ctree(
     fracao=0.80,
 ):
     """
-    Estabilidade estrutural por Jaccard das folhas da CTree via SUBAMOSTRAGEM SEM REPOSIÇÃO.
+    Estabilidade estrutural das folhas da CTree via SUBAMOSTRAGEM SEM REPOSIÇÃO.
     Escalona minbucket proporcionalmente à fração na subamostra (mín. 5) para não inviabilizar
     matematicamente folhas legítimas próximas ao limite n_min_lgpd.
+
+    v3.1.1: o Jaccard da folha contra a melhor folha da subamostra foi substituído por uma medida
+    por pares, simétrica entre a folha e o restante da amostra. Em cada subamostra:
+      - coesão   = proporção de pares de membros da folha que continuam na mesma folha;
+      - separação = proporção de pares (membro da folha, não membro) que ficam em folhas diferentes.
+    O escore da subamostra é min(coesão, separação), e a estabilidade é a média desses escores.
+    Quando a subamostra não divide, a separação é 0 para TODAS as folhas, inclusive a grande
+    (antes a folha "resto" ganhava Jaccard alto só por cobrir quase toda a amostra).
+    Retorna {id_folha: {"estabilidade", "coesao_media", "separacao_media", "n_subamostras"}}.
     """
     n = len(df_demo)
     n_b_efetivo = min(n_sub, 120) if n <= 600 else 60
     minbucket_sub = max(5, int(math.floor(minbucket * fracao)))
     tam = max(2 * minbucket_sub, int(round(fracao * n)))
 
-    jaccards_folhas = {f["id_folha"]: [] for f in folhas_orig}
-    sets_orig_full = {f["id_folha"]: set(f["indices_internos"]) for f in folhas_orig}
+    membro_orig = {}
+    for f in folhas_orig:
+        m = np.zeros(n, dtype=bool)
+        m[np.asarray(f["indices_internos"], dtype=int)] = True
+        membro_orig[f["id_folha"]] = m
+
+    escores = {id_f: [] for id_f in membro_orig}
+    coesoes = {id_f: [] for id_f in membro_orig}
+    separacoes = {id_f: [] for id_f in membro_orig}
 
     for _ in range(n_b_efetivo):
         amostra = rng.choice(n, size=min(n, tam), replace=False)
-        unicos = set(amostra.tolist())
         Y_b = Y_mat[amostra]
         demo_b = df_demo.iloc[amostra].reset_index(drop=True)
-        _, folhas_b, _ = construir_ctree_multivariada(
+        _, folhas_b, rot_b = construir_ctree_multivariada(
             Y_b, demo_b, minbucket=minbucket_sub, alpha_sig=alpha_sig, rng=rng, n_perm=199, max_profundidade=4
         )
-        sets_boot = [set(amostra[fb["indices_internos"]].tolist()) for fb in folhas_b]
+        ids_b = {fb["id_folha"]: i for i, fb in enumerate(folhas_b)}
+        cod_b = np.array([ids_b[r] for r in rot_b], dtype=int)
+        n_folhas_b = len(folhas_b)
 
-        for id_f, s_full in sets_orig_full.items():
-            s_orig_in_boot = s_full & unicos
-            if not s_orig_in_boot:
+        for id_f, m_full in membro_orig.items():
+            dentro = m_full[amostra]
+            n_in = int(np.sum(dentro))
+            n_out = int(len(amostra) - n_in)
+            if n_in == 0 or n_out == 0:
                 continue
-            melhor_j = 0.0
-            for sb in sets_boot:
-                uniao = len(s_orig_in_boot | sb)
-                if uniao > 0:
-                    melhor_j = max(melhor_j, len(s_orig_in_boot & sb) / float(uniao))
-            jaccards_folhas[id_f].append(melhor_j)
+            c_in = np.bincount(cod_b[dentro], minlength=n_folhas_b).astype(float)
+            c_out = np.bincount(cod_b[~dentro], minlength=n_folhas_b).astype(float)
 
-    return {id_f: round(float(np.mean(vals)), 4) if vals else 0.0 for id_f, vals in jaccards_folhas.items()}
+            pares_in = n_in * (n_in - 1) / 2.0
+            coesao = float(np.sum(c_in * (c_in - 1) / 2.0) / pares_in) if pares_in > 0 else 1.0
+            separacao = float(1.0 - np.sum(c_in * c_out) / float(n_in * n_out))
+
+            coesoes[id_f].append(coesao)
+            separacoes[id_f].append(separacao)
+            escores[id_f].append(min(coesao, separacao))
+
+    resultado = {}
+    for id_f in membro_orig:
+        vals = escores[id_f]
+        resultado[id_f] = {
+            "estabilidade": round(float(np.mean(vals)), 4) if vals else 0.0,
+            "coesao_media": round(float(np.mean(coesoes[id_f])), 4) if coesoes[id_f] else 0.0,
+            "separacao_media": round(float(np.mean(separacoes[id_f])), 4) if separacoes[id_f] else 0.0,
+            "n_subamostras": int(len(vals)),
+        }
+    return resultado
 
 
 def calcular_separacao_vizinho_clusters(escores_df, rotulos, k):
@@ -2588,9 +2749,25 @@ def executar_fase2_agrupamentos(payload_json):
         n_sim_nulo=int(opcoes["n_sim_nulo"]),
     )
 
+    # v3.1.2: o teste relativo não se aplica à amostra inteira (não há com quem comparar);
+    # na concordância institucional usa-se o awg absoluto, só como descritivo.
+    criterio_institucional = "awg_apenas" if criterio_conc == "relativa_permutacao" else criterio_conc
     concordancia_institucional = calcular_concordancia_intragrupo(
-        df_notas, np.arange(n_analise), mapa_dim_ativos, info_escala, corte_awg, criterio_conc
+        df_notas, np.arange(n_analise), mapa_dim_ativos, info_escala, corte_awg, criterio_institucional
     )
+    ref_concordancia = preparar_referencia_concordancia(df_notas, mapa_dim_ativos, info_escala)
+    rng_concordancia = np.random.default_rng(int(opcoes["semente"]) + 7919)
+    n_perm_conc = int(opcoes.get("n_perm_concordancia") or 499)
+
+    def _concordancia_grupo(indices_grupo):
+        conc = calcular_concordancia_intragrupo(
+            df_notas, indices_grupo, mapa_dim_ativos, info_escala, corte_awg, criterio_conc
+        )
+        if criterio_conc == "relativa_permutacao":
+            conc = anexar_concordancia_relativa(
+                conc, ref_concordancia, indices_grupo, n_perm_conc, rng_concordancia, alpha_sig
+            )
+        return conc
 
     if opcoes["metodoMedia"] == "itens_dimensao":
         media_global_resp = df_notas.mean(axis=1)
@@ -2734,7 +2911,7 @@ def executar_fase2_agrupamentos(payload_json):
             fracao=float(opcoes["fracao_subamostra"]),
         )
         if len(folhas_brutas) > 1
-        else {folhas_brutas[0]["id_folha"]: 1.0}
+        else {folhas_brutas[0]["id_folha"]: {"estabilidade": 1.0, "coesao_media": 1.0, "separacao_media": None, "n_subamostras": 0}}
     )
 
     sep_vizinho_nivel = calcular_separacao_vizinho_clusters(
@@ -2779,7 +2956,9 @@ def executar_fase2_agrupamentos(payload_json):
         adm_m = conc_obj["adm_medio"]
         rwg_m = conc_obj["rwg_j_medio"]
 
-        if criterio_conc == "awg_apenas":
+        if criterio_conc == "relativa_permutacao":
+            c1_conc = bool((conc_obj.get("concordancia_relativa") or {}).get("concordancia_relativa_ok", False))
+        elif criterio_conc == "awg_apenas":
             c1_conc = bool(awg_m is not None and awg_m >= corte_awg)
         elif criterio_conc == "awg_ou_rwg":
             c1_conc = bool((awg_m is not None and awg_m >= corte_awg) or (rwg_m is not None and rwg_m >= corte_awg))
@@ -2816,15 +2995,50 @@ def executar_fase2_agrupamentos(payload_json):
     # Detalhamento das Folhas Supervisionadas (Via 4A)
     folhas_detalhadas = []
     arvore_dividiu = len(folhas_brutas) > 1
+    max_prop_folha = float(opcoes.get("max_prop_folha_clima") or 0.50)
+
+    # v3.1.2 (item 2): associação de cada folha com os clusters de nível, comparada com a base inteira.
+    # Tabela 2 x k (na folha / fora dela x cluster), teste de associação já usado no worker,
+    # BH entre as folhas e resíduo ajustado de Haberman na linha "na folha".
+    # A folha é "Estrutural" só se estiver sobrerrepresentada em algum cluster (p_bh < alpha e z >= 1,96).
+    rot_nivel = np.asarray(sol_pam_nivel["rotulos"])
+    k_nivel = int(sol_pam_nivel["k_otimo"])
+    assoc_folhas = {}
+    if arvore_dividiu and k_nivel >= 2:
+        for f in folhas_brutas:
+            na_folha = np.zeros(n_analise, dtype=bool)
+            na_folha[np.asarray(f["indices_internos"], dtype=int)] = True
+            tab = np.array([
+                [np.sum(na_folha & (rot_nivel == c)) for c in range(k_nivel)],
+                [np.sum(~na_folha & (rot_nivel == c)) for c in range(k_nivel)],
+            ], dtype=float)
+            p_ass, v_ass, _ = teste_associacao_contingencia(tab, rng_concordancia)
+            n_t = float(tab.sum())
+            s_l = tab.sum(axis=1, keepdims=True)
+            s_c = tab.sum(axis=0, keepdims=True)
+            esp = (s_l @ s_c) / max(n_t, 1.0)
+            den = np.sqrt(np.maximum(esp * ((1.0 - s_l / max(n_t, 1.0)) @ (1.0 - s_c / max(n_t, 1.0))), 1e-12))
+            z = (tab - esp) / den
+            c_max = int(np.argmax(z[0]))
+            assoc_folhas[f["id_folha"]] = {
+                "p_value": float(p_ass),
+                "v_cramer": float(v_ass),
+                "cluster": c_max,
+                "z": float(z[0, c_max]),
+                "contagem": int(tab[0, c_max]),
+            }
+        ids_assoc = list(assoc_folhas.keys())
+        for id_a, pb in zip(ids_assoc, ajuste_bh([assoc_folhas[i]["p_value"] for i in ids_assoc])):
+            assoc_folhas[id_a]["p_bh"] = float(pb)
+
     for f in folhas_brutas:
         idx_f = np.array(f["indices_internos"], dtype=int)
-        conc_f = calcular_concordancia_intragrupo(
-            df_notas, idx_f, mapa_dim_ativos, info_escala, corte_awg, criterio_conc
-        )
+        conc_f = _concordancia_grupo(idx_f)
         perfil_f = perfilar_grupo_escala_original(
             idx_f, df_notas, escores_bruto_med, escores_bruto_mdn, escores_pomp, mapa_dim_ativos, info_escala, rng
         )
-        jac_f = jaccard_folhas.get(f["id_folha"], 0.0)
+        estab_f = jaccard_folhas.get(f["id_folha"]) or {"estabilidade": 0.0}
+        jac_f = estab_f["estabilidade"]
         chk_f = _avaliar_checklist(conc_f, perfil_f, jac_f, f["n"], eh_cluster=False)
 
         clusters_na_folha = sol_pam_nivel["rotulos"][idx_f]
@@ -2832,12 +3046,32 @@ def executar_fase2_agrupamentos(payload_json):
         concentracao_max = float(np.max(cnts_c) / len(idx_f)) if len(cnts_c) > 0 else 0.0
         cluster_dominante = f"C{int(vals_c[np.argmax(cnts_c)]) + 1}" if len(cnts_c) > 0 else None
 
+        # v3.1.2 (item 2): sobrerrepresentação em cluster, contra a proporção da base inteira
+        ass_f = assoc_folhas.get(f["id_folha"])
+        sobrerrepresentada = bool(
+            ass_f is not None and ass_f.get("p_bh", 1.0) < alpha_sig and ass_f["z"] >= 1.96
+        )
+        # "Interseccional" só quando a regra combina duas ou mais variáveis diferentes
+        variaveis_regra = sorted({str(r).split(" ∈ [", 1)[0] for r in (f.get("regras_lista") or [])})
+        interseccional = len(variaveis_regra) >= 2
+        sufixo_inter = " Interseccional" if interseccional else ""
+
+        # v3.1.2 (item 3): folha com mais de max_prop_folha_clima da amostra = grupo de referência
+        prop_amostra_f = f["n"] / float(max(n_analise, 1))
+        grupo_referencia = bool(arvore_dividiu and prop_amostra_f > max_prop_folha)
+        chk_f["grupo_referencia_maioria"] = grupo_referencia
+        if grupo_referencia:
+            chk_f["aprovado_todas_travas_antes_regra_referencia"] = chk_f["aprovado_todas_travas"]
+            chk_f["aprovado_todas_travas"] = False
+
         if not arvore_dividiu:
             tipologia_f = "População Geral (Nenhuma interseção demográfica significativa)"
-        elif chk_f["aprovado_todas_travas"] and concentracao_max >= 0.50:
-            tipologia_f = "Clima de Grupo Estrutural / Interseccional"
+        elif grupo_referencia:
+            tipologia_f = "Grupo de Referência (Maioria da Amostra)"
+        elif chk_f["aprovado_todas_travas"] and sobrerrepresentada:
+            tipologia_f = "Clima de Grupo Estrutural" + sufixo_inter
         elif chk_f["aprovado_todas_travas"]:
-            tipologia_f = "Clima de Grupo Demográfico Homogêneo"
+            tipologia_f = "Clima de Grupo Demográfico Homogêneo" + sufixo_inter
         elif chk_f["tamanho_efeito_moderado_ok"] and not chk_f["concordancia_interna_ok"]:
             tipologia_f = "Desigualdade Demográfica de Nível sem Clima Compartilhado"
         else:
@@ -2851,8 +3085,27 @@ def executar_fase2_agrupamentos(payload_json):
             "percentual_amostra": round((f["n"] / float(n_analise)) * 100.0, 2),
             "cluster_dominante": cluster_dominante,
             "taxa_concentracao_cluster": round(concentracao_max, 4),
+            "associacao_clusters_nivel": (
+                {
+                    "cluster_sobrerrepresentado": f"C{ass_f['cluster'] + 1}" if sobrerrepresentada else None,
+                    "z_haberman_max": round(ass_f["z"], 3) if ass_f["contagem"] >= n_min_lgpd else None,
+                    "faixa_z": ("z >= 2.58" if ass_f["z"] >= 2.58 else ("z >= 1.96" if ass_f["z"] >= 1.96 else "z < 1.96")),
+                    "p_value": round(ass_f["p_value"], 5),
+                    "p_bh": round(ass_f.get("p_bh", 1.0), 5),
+                    "v_cramer": round(ass_f["v_cramer"], 4),
+                    "sobrerrepresentada": sobrerrepresentada,
+                }
+                if ass_f is not None
+                else None
+            ),
+            "variaveis_regra": variaveis_regra,
+            "regra_interseccional": interseccional,
             "concordancia": conc_f,
             "jaccard_reamostragem": jac_f,
+            "estabilidade_reamostragem_detalhe": {
+                "metodo": "min(coesao, separacao) por pares em subamostras sem reposicao",
+                **estab_f,
+            },
             "perfil": perfil_f,
             "checklist_homologacao": chk_f,
             "tipologia_diagnostica": tipologia_f,
@@ -2874,9 +3127,7 @@ def executar_fase2_agrupamentos(payload_json):
         for cid in range(k_c):
             idx_c = np.where(rot_c == cid)[0]
             nome_c = f"C{cid + 1}"
-            conc_c = calcular_concordancia_intragrupo(
-                df_notas, idx_c, mapa_dim_ativos, info_escala, corte_awg, criterio_conc
-            )
+            conc_c = _concordancia_grupo(idx_c)
             perfil_c = perfilar_grupo_escala_original(
                 idx_c, df_notas, escores_bruto_med, escores_bruto_mdn, escores_pomp, mapa_dim_ativos, info_escala, rng
             )
@@ -2987,7 +3238,7 @@ def executar_fase2_agrupamentos(payload_json):
 
     resultado_final = {
         "meta": {
-            "versao_motor": "3.1.0-consolidado",
+            "versao_motor": "3.1.2-consolidado",
             "n_bruto": ESTADO_SESSAO["n_bruto"],
             "n_valido_analise": n_analise,
             "escala": info_escala,
@@ -3010,7 +3261,7 @@ def executar_fase2_agrupamentos(payload_json):
                 "hopkins": hopkins_global,
                 "teste_existencia_grupos_nivel": estrutura_nivel,
                 "concordancia_institucional": {
-                    "criterio": criterio_conc,
+                    "criterio": criterio_institucional,
                     "awg_medio": concordancia_institucional["awg_medio"],
                     "adm_medio": concordancia_institucional["adm_medio"],
                     "rwg_j_medio": concordancia_institucional["rwg_j_medio"],
