@@ -305,9 +305,9 @@ export default function Dados() {
                         }}
                         title={t('dataPage.clickToRename')}
                         aria-label={`${dataset.nome} — ${t('dataPage.clickToRename')}`}
-                        className="w-full text-left font-bold text-gray-800 text-lg truncate hover:text-sky-800 transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 rounded"
+                        className="flex items-center gap-1.5 w-full px-3.5 py-1.5 bg-sky-800 hover:bg-sky-900 text-white text-s font-semibold rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
                       >
-                        {dataset.nome}
+                        <Database size={20} aria-hidden="true" /> {dataset.nome}
                       </button>
                     )}
 

@@ -36,13 +36,33 @@ const ATALHOS_ESCALA = [
   { label: '0 a 10 (11 pts)', min: 0, max: 10, corteFavoravel: 7 },
 ];
 
+// Worker 4.1.6: a escala é obrigatória (sem detecção automática) e todo texto não
+// associado a uma nota vira NA. Por isso o padrão começa sem limites definidos.
 const ESCALA_UI_PADRAO = {
-  modo: 'auto', // 'auto' | 'manual'
-  min: 1,
-  max: 6,
-  corteFavoravel: 4,
+  modo: 'manual',
+  min: '',
+  max: '',
+  corteFavoravel: '',
   apenasNumerosPuros: false,
   mapaTextual: {},
+};
+
+// Escala válida: mínimo e máximo inteiros, máximo maior que o mínimo e corte favorável na faixa.
+const validarEscalaUI = (ui) => {
+  const min = Number(ui?.min);
+  const max = Number(ui?.max);
+  if (ui?.min === '' || ui?.max === '' || !Number.isInteger(min) || !Number.isInteger(max)) {
+    return 'Informe a menor e a maior nota da escala (números inteiros).';
+  }
+  if (max <= min) return 'A maior nota deve ser maior que a menor nota.';
+  if (max - min > 50) return 'A escala não pode ter mais de 51 opções.';
+  if (ui?.corteFavoravel !== '' && ui?.corteFavoravel !== undefined) {
+    const fav = Number(ui.corteFavoravel);
+    if (!Number.isInteger(fav) || fav < min || fav > max) {
+      return 'A nota mínima favorável deve ser um inteiro dentro da escala.';
+    }
+  }
+  return null;
 };
 
 const parseInteiroSeguro = (valor, padrao) => {
@@ -130,14 +150,27 @@ export default function Categorizacao() {
       ];
       setDimensoes(dimensoesUnificadas);
 
-      // 3. Carrega configuração de escala salva (se existir)
+      // 3. Carrega configuração de escala salva. Escalas antigas em modo automático
+      //    voltam sem limites, para que o pesquisador as defina antes de salvar.
       const escalaSalva = datasetAtivo.estadoCategorizacao?.escalaUI;
       if (escalaSalva) {
+        const mapaFiltradoNumerico = {};
+        Object.entries(escalaSalva.mapaTextual || {}).forEach(([k, v]) => {
+          if (v !== '' && v !== null && v !== undefined && !Number.isNaN(Number(v))) {
+            mapaFiltradoNumerico[k] = String(Math.trunc(Number(v)));
+          }
+        });
+
+        const eraAutomatica = escalaSalva.modo !== 'manual';
         setEscalaUI({
           ...ESCALA_UI_PADRAO,
           ...escalaSalva,
-          apenasNumerosPuros: Boolean(escalaSalva.apenasNumerosPuros),
-          mapaTextual: escalaSalva.mapaTextual || {},
+          modo: 'manual',
+          min: eraAutomatica ? '' : escalaSalva.min,
+          max: eraAutomatica ? '' : escalaSalva.max,
+          corteFavoravel: eraAutomatica ? '' : escalaSalva.corteFavoravel,
+          apenasNumerosPuros: false,
+          mapaTextual: mapaFiltradoNumerico,
         });
       } else {
         setEscalaUI(ESCALA_UI_PADRAO);
@@ -247,55 +280,55 @@ export default function Categorizacao() {
     });
   };
 
-  // Monta o objeto escalaConfig no contrato exato do pyodideWorker.js v3.1.0
+  // Monta o objeto escalaConfig compatível com o pyodideWorker.js 4.1.6.
+  // A escala é sempre explícita; textos só viram nota pela tabela de associação.
   const construirEscalaConfigWorker = (uiState) => {
     const mapaLimpo = {};
     Object.entries(uiState.mapaTextual || {}).forEach(([chave, val]) => {
       if (val !== '' && val !== null && val !== undefined) {
         const ehNumero = !Number.isNaN(Number(val)) && String(val).trim() !== '';
-        mapaLimpo[chave] = ehNumero ? Math.trunc(Number(val)) : val;
+        if (ehNumero) {
+          mapaLimpo[chave] = Math.trunc(Number(val));
+        }
       }
     });
 
-    const apenasNumerosPuros = Boolean(uiState.apenasNumerosPuros);
+    const minNum = parseInteiroSeguro(uiState.min, 1);
+    const maxNum = Math.max(minNum + 1, parseInteiroSeguro(uiState.max, minNum + 5));
+    const cortePadrao = Math.floor((minNum + maxNum) / 2) + 1;
+    const corteNum = Math.min(
+      maxNum,
+      Math.max(minNum, parseInteiroSeguro(uiState.corteFavoravel, cortePadrao))
+    );
 
-    if (uiState.modo === 'manual') {
-      const minNum = parseInteiroSeguro(uiState.min, 1);
-      const maxNum = Math.max(minNum + 1, parseInteiroSeguro(uiState.max, minNum + 5));
-      const cortePadrao = Math.floor((minNum + maxNum) / 2) + 1;
-      const corteNum = Math.min(
-        maxNum,
-        Math.max(minNum, parseInteiroSeguro(uiState.corteFavoravel, cortePadrao))
-      );
-
-      const opcoes = [];
-      const limiteLoop = Math.min(maxNum, minNum + 50);
-      for (let v = minNum; v <= limiteLoop; v += 1) {
-        opcoes.push(v);
-      }
-
-      return {
-        min: minNum,
-        max: limiteLoop,
-        opcoes,
-        corte_favoravel: corteNum,
-        apenasNumerosPuros,
-        mapaTextual: mapaLimpo,
-      };
+    const opcoes = [];
+    const limiteLoop = Math.min(maxNum, minNum + 50);
+    for (let v = minNum; v <= limiteLoop; v += 1) {
+      opcoes.push(v);
     }
 
     return {
-      min: null,
-      max: null,
-      opcoes: null,
-      corte_favoravel: null,
-      apenasNumerosPuros,
+      min: minNum,
+      max: limiteLoop,
+      opcoes,
+      corte_favoravel: corteNum,
+      apenasNumerosPuros: false,
       mapaTextual: mapaLimpo,
     };
   };
 
   const salvarMapeamento = async () => {
     if (!datasetAtivo) return;
+
+    const erroEscala = validarEscalaUI(escalaUI);
+    if (erroEscala) {
+      setFeedback({
+        type: 'error',
+        message: `Defina a escala do questionário antes de salvar. ${erroEscala}`,
+      });
+      setModalEscalaAberto(true);
+      return;
+    }
 
     const mapeamentoLimpo = {};
     Object.entries(mapeamento).forEach(([col, info]) => {
@@ -473,11 +506,11 @@ export default function Categorizacao() {
                   </p>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between gap-2">
+                <div className="mt-4 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
                   {jaCategorizado ? (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-100 text-sky-800 border border-sky-400">
-                      <CheckCircle size={13} className="shrink-0 text-sky-800" aria-hidden="true" />
-                      <span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-800 min-w-0">
+                      <CheckCircle size={14} className="shrink-0 text-sky-700" aria-hidden="true" />
+                      <span className="truncate">
                         {t('categorizationPage.associatedBadge', {
                           count: colunasAssociadas,
                           defaultValue: `${colunasAssociadas} colunas mapeadas`,
@@ -485,9 +518,9 @@ export default function Categorizacao() {
                       </span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700 border border-gray-200">
-                      <AlertCircle size={13} className="shrink-0 text-gray-600" aria-hidden="true" />
-                      <span>
+                    <span className="inline-flex items-center gap-1.5 text-xs text-gray-500 min-w-0">
+                      <AlertCircle size={14} className="shrink-0 text-gray-400" aria-hidden="true" />
+                      <span className="truncate">
                         {t('categorizationPage.pendingBadge', { defaultValue: 'Pendente' })}
                       </span>
                     </span>
@@ -503,12 +536,15 @@ export default function Categorizacao() {
                       name: dataset.nome,
                       defaultValue: `Categorizar ${dataset.nome}`,
                     })}
-                    className="text-sm font-medium text-sky-800 hover:text-sky-950 focus:outline-none focus:ring-2 focus:ring-sky-400 rounded px-2 py-1"
+                    className="inline-flex items-center gap-1.5 max-w-full px-3.5 py-1.5 bg-sky-800 hover:bg-sky-900 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
                   >
-                    {t('categorizationPage.associateTitle', {
-                      name: dataset.nome,
-                      defaultValue: 'Configurar',
-                    })}
+                    <Settings2 size={14} className="shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      {t('categorizationPage.associateTitle', {
+                        name: dataset.nome,
+                        defaultValue: `Categorizar ${dataset.nome}`,
+                      })}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -561,9 +597,9 @@ export default function Categorizacao() {
           >
             <Sliders size={18} aria-hidden="true" />
             <span>
-              {escalaUI.modo === 'manual'
-                ? `Escala (${escalaUI.min}–${escalaUI.max})`
-                : 'Escala (Auto)'}
+              {validarEscalaUI(escalaUI)
+                ? 'Escala (definir)'
+                : `Escala (${escalaUI.min}–${escalaUI.max})`}
             </span>
           </button>
 
@@ -593,9 +629,13 @@ export default function Categorizacao() {
 
       {feedback && (
         <div
-          role="status"
-          aria-live="polite"
-          className="px-4 py-3 rounded-lg text-sm font-medium bg-sky-50 text-sky-800 border border-sky-200"
+          role={feedback.type === 'error' ? 'alert' : 'status'}
+          aria-live={feedback.type === 'error' ? 'assertive' : 'polite'}
+          className={`px-4 py-3 rounded-lg text-sm font-medium border ${
+            feedback.type === 'error'
+              ? 'bg-gray-100 text-gray-900 border-gray-400 border-dashed'
+              : 'bg-sky-50 text-sky-800 border-sky-200'
+          }`}
         >
           {feedback.message}
         </div>
@@ -897,6 +937,12 @@ export default function Categorizacao() {
                 </p>
               </div>
 
+              <p className="text-xs text-gray-600">
+                Categorias com menos de 5 pessoas ficam fora dos testes de associação e do teste da
+                árvore de decisão. Para que essas pessoas contem nas comparações, agrupe a categoria a
+                outra próxima.
+              </p>
+
               {/* Resumo ao vivo das categorias resultantes */}
               <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-200">
                 <p className="text-xs font-semibold text-gray-600 uppercase tracking-wider mb-2">
@@ -1010,7 +1056,7 @@ export default function Categorizacao() {
                   className="text-lg font-bold text-gray-800 flex items-center gap-2"
                 >
                   <Sliders size={20} className="text-sky-800" aria-hidden="true" />
-                  <span>Configuração da Escala e Textos</span>
+                  <span>Configuração da Escala</span>
                 </h2>
                 <p className="text-sm text-gray-500">
                   Compatível com escalas de qualquer amplitude (ex.: 1 a 5, 1 a 6, 1 a 7, 0 a 10)
@@ -1030,47 +1076,15 @@ export default function Categorizacao() {
               {/* Modo de detecção dos limites da escala */}
               <div className="space-y-3">
                 <p className="text-sm font-semibold text-gray-800">Limites Numéricos da Escala</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setEscalaUI((prev) => ({ ...prev, modo: 'auto' }))}
-                    className={`p-3.5 rounded-xl border text-left transition-all ${
-                      escalaUI.modo === 'auto'
-                        ? 'bg-sky-50 border-sky-500 ring-1 ring-sky-500'
-                        : 'bg-white border-gray-200 hover:bg-gray-50'
-                    }`}
-                  >
-                    <div className="font-semibold text-sm text-gray-800">Detecção Automática</div>
-                    <p className="text-xs text-gray-500 mt-1">
-                      Deduz o mínimo, o máximo e o ponto de favorabilidade na Fase 1, pedindo
-                      confirmação antes dos agrupamentos.
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setEscalaUI((prev) => ({ ...prev, modo: 'manual' }))}
-                    className={`p-3.5 rounded-xl border text-left transition-all ${
-                      escalaUI.modo === 'manual'
-                        ? 'bg-sky-50 border-sky-500 ring-1 ring-sky-500'
-                        : 'bg-white border-gray-200 hover:bg-gray-50'
-                    }`}
-                  >
-                    <div className="font-semibold text-sm text-gray-800">
-                      Definição Manual Fixa (Recomendado)
-                    </div>
-                    <p className="text-xs text-gray-500 mt-1">
-                      Fixa explicitamente os inteiros da escala e trata qualquer número fora da
-                      faixa como ausente (com alerta).
-                    </p>
-                  </button>
-                </div>
+                <p id="ajuda-escala" className="text-xs text-gray-500">
+                  Informe a menor e a maior nota do questionário (obrigatório). Qualquer número fora
+                  dessa faixa será tratado como NA, com alerta no processamento.
+                </p>
 
                 {/* Atalhos rápidos de escala */}
                 <div className="flex flex-wrap gap-2 pt-1">
                   {ATALHOS_ESCALA.map((atalho) => {
                     const ativo =
-                      escalaUI.modo === 'manual' &&
                       parseInteiroSeguro(escalaUI.min, -999) === atalho.min &&
                       parseInteiroSeguro(escalaUI.max, -999) === atalho.max;
                     return (
@@ -1078,6 +1092,7 @@ export default function Categorizacao() {
                         key={atalho.label}
                         type="button"
                         onClick={() => aplicarAtalhoEscala(atalho)}
+                        aria-pressed={ativo}
                         className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                           ativo
                             ? 'bg-sky-800 text-white border-sky-800'
@@ -1090,7 +1105,7 @@ export default function Categorizacao() {
                   })}
                 </div>
 
-                {escalaUI.modo === 'manual' && (
+                {(
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 bg-gray-50 p-4 rounded-xl border border-gray-200">
                     <div>
                       <label
@@ -1103,6 +1118,9 @@ export default function Categorizacao() {
                         id="scale-min"
                         type="number"
                         step="1"
+                        required
+                        aria-required="true"
+                        aria-describedby="ajuda-escala erro-escala"
                         value={escalaUI.min}
                         onChange={(e) =>
                           setEscalaUI((prev) => ({
@@ -1125,6 +1143,9 @@ export default function Categorizacao() {
                         id="scale-max"
                         type="number"
                         step="1"
+                        required
+                        aria-required="true"
+                        aria-describedby="ajuda-escala erro-escala"
                         value={escalaUI.max}
                         onChange={(e) =>
                           setEscalaUI((prev) => ({
@@ -1161,124 +1182,84 @@ export default function Categorizacao() {
                   </div>
                 )}
 
-                {/* Interruptor: aceitar apenas números puros */}
-                <div className="flex items-start justify-between gap-4 p-3.5 bg-gray-50 rounded-xl border border-gray-200">
-                  <div className="space-y-0.5">
-                    <p id="strict-numbers-label" className="text-sm font-semibold text-gray-800">
-                      Aceitar apenas números puros na planilha
-                    </p>
-                    <p className="text-xs text-gray-500">
-                      Quando ativado, ignora rótulos textuais e números com descrição (ex.: &quot;6
-                      - Concordo&quot;), convertendo qualquer texto não mapeado abaixo em vazio
-                      (NA).
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={Boolean(escalaUI.apenasNumerosPuros)}
-                    aria-labelledby="strict-numbers-label"
-                    onClick={() =>
-                      setEscalaUI((prev) => ({
-                        ...prev,
-                        apenasNumerosPuros: !prev.apenasNumerosPuros,
-                      }))
-                    }
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                      escalaUI.apenasNumerosPuros ? 'bg-sky-800' : 'bg-gray-300'
-                    }`}
+                {validarEscalaUI(escalaUI) && (
+                  <p
+                    id="erro-escala"
+                    role="alert"
+                    className="text-xs font-medium text-gray-900 bg-gray-100 border border-gray-400 border-dashed rounded-lg px-3 py-2"
                   >
-                    <span
-                      aria-hidden="true"
-                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                        escalaUI.apenasNumerosPuros ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
-                </div>
+                    {validarEscalaUI(escalaUI)}
+                  </p>
+                )}
               </div>
 
-              {/* Tratamento de respostas em texto detectadas nas afirmativas */}
-              <div className="space-y-3 border-t border-gray-200 pt-5">
-                <div>
-                  <p className="text-sm font-semibold text-gray-800">
-                    Respostas em Texto Detectadas nas Afirmativas (
-                    {textosEncontradosNasDimensoes.length})
-                  </p>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {escalaUI.apenasNumerosPuros
-                      ? 'Modo estrito ativo: textos deixados em "Automático" serão desconsiderados (NA), exceto se você atribuir uma nota explícita abaixo.'
-                      : 'O motor já reconhece automaticamente expressões em português (como "Concordo plenamente", "6 - Concordo" e "Não se aplica"). Ajuste abaixo se o órgão usar nomenclatura própria.'}
-                  </p>
-                </div>
-
-                {textosEncontradosNasDimensoes.length === 0 ? (
-                  <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 text-xs text-gray-500">
-                    Nenhum texto não numérico encontrado nas colunas atualmente associadas às
-                    dimensões do clima.
+              {/* Tratamento de respostas em texto: sempre visível; todo texto começa como NA */}
+              {(
+                <div className="space-y-3 border-t border-gray-200 pt-5">
+                  <div>
+                    <p className="text-sm font-semibold text-gray-800">
+                      Respostas em Texto Detectadas nas Afirmativas (
+                      {textosEncontradosNasDimensoes.length})
+                    </p>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      Textos não associados a uma nota serão tratados como NA. Associe abaixo apenas
+                      os rótulos que devem valer como nota da escala. A associação ignora
+                      maiúsculas, acentos e pontuação: associar &quot;Concordo&quot; vale também
+                      para &quot;concordo.&quot; e &quot;CONCORDO&quot;.
+                    </p>
                   </div>
-                ) : (
-                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                    {textosEncontradosNasDimensoes.map(({ texto, frequencia }, i) => {
-                      const valorMapeado = escalaUI.mapaTextual?.[texto] ?? '';
-                      const selectTxtId = `map-text-${i}`;
 
-                      return (
-                        <div
-                          key={texto}
-                          className="flex items-center justify-between gap-3 p-2.5 bg-gray-50 rounded-lg border border-gray-100"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div
-                              className="text-sm font-medium text-gray-800 truncate"
-                              title={texto}
-                            >
-                              {texto}
-                            </div>
-                            <span className="text-xs text-gray-500">
-                              {frequencia} ocorrência(s)
-                            </span>
-                          </div>
+                  {textosEncontradosNasDimensoes.length === 0 ? (
+                    <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 text-xs text-gray-500">
+                      Nenhum texto não numérico encontrado nas colunas atualmente associadas às
+                      dimensões do clima.
+                    </div>
+                  ) : (
+                    <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                      {textosEncontradosNasDimensoes.map(({ texto, frequencia }, i) => {
+                        const valorMapeado = escalaUI.mapaTextual?.[texto] ?? '';
+                        const selectTxtId = `map-text-${i}`;
 
-                          <label htmlFor={selectTxtId} className="sr-only">
-                            Mapear resposta {texto}
-                          </label>
-                          <select
-                            id={selectTxtId}
-                            value={valorMapeado}
-                            onChange={(e) => atualizarMapaTextual(texto, e.target.value)}
-                            className="p-2 border border-gray-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-sky-800 outline-none w-56"
+                        return (
+                          <div
+                            key={texto}
+                            className="flex items-center justify-between gap-3 p-2.5 bg-gray-50 rounded-lg border border-gray-100"
                           >
-                            <option value="">
-                              {escalaUI.apenasNumerosPuros
-                                ? 'Automático (desconsiderar / NA)'
-                                : 'Automático (reconhecimento do motor)'}
-                            </option>
-                            <optgroup label="Desconsiderar na nota (vira vazio / NaN)">
-                              <option value="NA_ESTRUTURAL">
-                                Desconsiderar — &quot;Não se aplica&quot;
-                              </option>
-                              <option value="NAO_SEI">
-                                Desconsiderar — &quot;Não sei / Sem opinião&quot;
-                              </option>
-                              <option value="PREFIRO_NAO_RESP">
-                                Desconsiderar — &quot;Prefiro não responder&quot;
-                              </option>
-                            </optgroup>
-                            <optgroup label="Converter em nota numérica">
+                            <div className="min-w-0 flex-1">
+                              <div
+                                className="text-sm font-medium text-gray-800 truncate"
+                                title={texto}
+                              >
+                                {texto}
+                              </div>
+                              <span className="text-xs text-gray-500">
+                                {frequencia} ocorrência(s)
+                              </span>
+                            </div>
+
+                            <label htmlFor={selectTxtId} className="sr-only">
+                              Mapear resposta {texto}
+                            </label>
+                            <select
+                              id={selectTxtId}
+                              value={valorMapeado}
+                              onChange={(e) => atualizarMapaTextual(texto, e.target.value)}
+                              className="p-2 border border-gray-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-sky-800 outline-none w-56"
+                            >
+                              <option value="">NA (desconsiderar)</option>
                               {opcoesNotasEscala.map((nota) => (
                                 <option key={nota} value={String(nota)}>
                                   Nota {nota}
                                 </option>
                               ))}
-                            </optgroup>
-                          </select>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                            </select>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="p-4 border-t border-gray-200 bg-gray-50 flex justify-end">

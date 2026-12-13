@@ -2,7 +2,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
-import { Eraser, ArrowLeft, Save, FileSpreadsheet, CheckSquare } from 'lucide-react';
+import {
+  Eraser,
+  ArrowLeft,
+  Save,
+  FileSpreadsheet,
+  CheckSquare,
+  CheckCircle,
+} from 'lucide-react';
 
 export default function Limpeza() {
   const { t } = useTranslation();
@@ -98,15 +105,23 @@ export default function Limpeza() {
                 setFeedback(null);
                 setDatasetAtivo(null);
               }}
-              className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors flex items-center gap-2 focus:outline-none focus:ring-2 focus:ring-sky-400"
+              aria-label={t('cleanPage.backButton', { defaultValue: 'Voltar' })}
+              title={t('cleanPage.backButton', { defaultValue: 'Voltar' })}
+              className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors shrink-0 focus:outline-none focus:ring-2 focus:ring-sky-400"
             >
               <ArrowLeft size={20} aria-hidden="true" />
-              <span>{t('cleanPage.backButton')}</span>
             </button>
-            <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-              <Eraser className="text-sky-800" aria-hidden="true" />
-              <span>{t('cleanPage.curationTitle', { name: datasetAtivo.nome })}</span>
-            </h1>
+            <div className="min-w-0">
+              <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
+                <Eraser className="text-sky-800 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {t('cleanPage.curationTitle', {
+                    name: datasetAtivo.nome,
+                    defaultValue: datasetAtivo.nome,
+                  })}
+                </span>
+              </h1>
+            </div>
           </div>
 
           <button
@@ -127,7 +142,7 @@ export default function Limpeza() {
             aria-live="polite"
             className={`px-4 py-3 rounded-lg text-sm font-medium border ${
               feedback.type === 'error'
-                ? 'bg-red-50 text-red-800 border-red-200'
+                ? 'bg-gray-100 text-gray-900 border-gray-400 border-dashed'
                 : 'bg-sky-50 text-sky-800 border-sky-200'
             }`}
           >
@@ -253,32 +268,66 @@ export default function Limpeza() {
             {datasets.map((dataset) => {
               const totalLinhas = dataset.dados.length;
               const totalColunas = Object.keys(dataset.dados[0] || {}).length;
+              const jaRevisado = Boolean(dataset.estadoLimpeza);
+              const rotuloAbrirTabela = t('cleanPage.openTableWithName', {
+                name: dataset.nome,
+                defaultValue: `${t('cleanPage.openTable', {
+                  defaultValue: 'Abrir tabela',
+                })}: ${dataset.nome}`,
+              });
 
               return (
                 <div
                   key={dataset.id}
-                  className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-sky-400 transition-all group flex flex-col justify-between"
+                  className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-sky-400 transition-all flex flex-col justify-between"
                 >
                   <div>
-                    <h2 className="font-bold text-gray-800 text-lg truncate group-hover:text-sky-800 transition-colors">
+                    <h2
+                      className="font-bold text-gray-800 text-lg truncate"
+                      title={dataset.nome}
+                    >
                       {dataset.nome}
                     </h2>
-                    <p className="text-sm text-gray-600 mt-2">
-                      {t('cleanPage.totalRows', { count: totalLinhas })}
-                    </p>
-                    <p className="text-sm text-gray-600">
+                    <p className="text-sm text-gray-500 mt-1">
+                      {t('cleanPage.totalRows', { count: totalLinhas })} •{' '}
                       {t('cleanPage.totalColumns', { count: totalColunas })}
                     </p>
                   </div>
-                  <div className="mt-4 pt-3 border-t border-gray-100">
+
+                  <div className="mt-4 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
+                    {jaRevisado ? (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-800 min-w-0">
+                        <CheckCircle
+                          size={14}
+                          className="shrink-0 text-sky-700"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">
+                          {t('cleanPage.curatedBadge', { defaultValue: 'Curadoria salva' })}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-xs text-gray-500 min-w-0">
+                        <FileSpreadsheet
+                          size={14}
+                          className="shrink-0 text-gray-400"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">
+                          {t('cleanPage.originalBadge', { defaultValue: 'Base original' })}
+                        </span>
+                      </span>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => abrirDataset(dataset)}
-                      aria-label={`${t('cleanPage.openTable')}: ${dataset.nome}`}
-                      className="inline-flex items-center text-sky-800 hover:text-sky-950 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-sky-400 rounded"
+                      aria-label={rotuloAbrirTabela}
+                      title={rotuloAbrirTabela}
+                      className="inline-flex items-center gap-1.5 max-w-full px-3.5 py-1.5 bg-sky-800 hover:bg-sky-900 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
                     >
-                      <span>{t('cleanPage.openTable')}</span>
-                      <ArrowLeft size={16} className="ml-1 rotate-180" aria-hidden="true" />
+                      <Eraser size={14} className="shrink-0" aria-hidden="true" />
+                      <span className="truncate">{rotuloAbrirTabela}</span>
                     </button>
                   </div>
                 </div>
