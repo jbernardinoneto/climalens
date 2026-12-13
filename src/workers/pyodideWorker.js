@@ -519,7 +519,7 @@ def calcular_consenso_adm(df_notas, indices_pos, mapa_dim_itens, info_escala):
     """
     Mede o consenso interno do grupo pelo Índice de Desvio Médio - AD_M:
     Informa, em PONTOS REAIS da escala (ex.: 0,65 ponto), o quanto os membros do grupo
-    desviam da média do próprio grupo. Se AD_M <= Amplitude/6, há forte consenso interno.
+    desviam da média do próprio grupo. Se AD_M <= número de opções da escala/6, há forte consenso interno.
     """
     corte_adm = float(info_escala["corte_adm_critico"])
     sub = df_notas.iloc[indices_pos]
