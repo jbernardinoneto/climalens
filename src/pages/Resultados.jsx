@@ -18,7 +18,7 @@ import {
   Radar,
 } from 'recharts';
 import {
-  BarChart2,
+  BarChart3,
   ArrowLeft,
   CheckCircle,
   AlertCircle,
@@ -332,7 +332,7 @@ export default function Resultados() {
     return (
       <div className="space-y-8">
         <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-          <BarChart2 className="text-sky-800" aria-hidden="true" />
+          <BarChart3 className="text-sky-800" aria-hidden="true" />
           <span>{t('menu.results', { defaultValue: 'Resultados e Microclimas' })}</span>
         </h1>
 
@@ -407,7 +407,7 @@ export default function Resultados() {
                         title={rotuloAbrirResultados}
                         className="inline-flex items-center gap-1.5 max-w-full px-3.5 py-1.5 bg-sky-800 hover:bg-sky-900 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
                       >
-                        <BarChart2 size={14} className="shrink-0" aria-hidden="true" />
+                        <BarChart3 size={14} className="shrink-0" aria-hidden="true" />
                         <span className="truncate">{rotuloAbrirResultados}</span>
                       </button>
                     </div>
@@ -477,7 +477,7 @@ export default function Resultados() {
         >
           {[
             { id: 'microclimas', label: 'Indícios de Microclima', icon: Award },
-            { id: 'geral', label: 'Clima Geral e Consistência', icon: BarChart2 },
+            { id: 'geral', label: 'Clima Geral e Consistência', icon: BarChart3 },
             { id: 'demografia', label: 'Via Demográfica (Árvore)', icon: GitBranch },
             { id: 'clusters', label: 'Perfis de Percepção (Exploratório)', icon: Layers },
             { id: 'auditoria', label: 'Auditoria de Respostas (NA)', icon: ShieldAlert },

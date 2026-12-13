@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Home, Database, Eraser,
-  Tags, Cpu, BarChart2, Settings,
+  Tags, Cpu, BarChart3, Settings,
   PanelLeftClose, PanelLeft, Check, Globe
 } from 'lucide-react';
 
@@ -21,6 +21,8 @@ const LANGUAGES = [
 
 export default function Layout() {
   const { t, i18n } = useTranslation();
+  const location = useLocation();
+  const [resetKey, setResetKey] = useState(0);
   const [isExpanded, setIsExpanded] = useState(true);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [popupPos, setPopupPos] = useState({ bottom: 72, left: 12 });
@@ -71,7 +73,7 @@ export default function Layout() {
     { path: '/limpeza', name: t('menu.clean'), icon: Eraser },
     { path: '/categorizacao', name: t('menu.categorize'), icon: Tags },
     { path: '/processamento', name: t('menu.process'), icon: Cpu },
-    { path: '/resultados', name: t('menu.results'), icon: BarChart2 },
+    { path: '/resultados', name: t('menu.results'), icon: BarChart3 },
   ];
 
   const sidebarToggleLabel = isExpanded
@@ -138,6 +140,11 @@ export default function Layout() {
             <NavLink
               key={item.path}
               to={item.path}
+              onClick={() => {
+                if (location.pathname === item.path) {
+                  setResetKey((prev) => prev + 1);
+                }
+              }}
               aria-label={item.name}
               className={({ isActive }) =>
                 `group relative flex items-center px-3 py-2.5 rounded-lg transition-all duration-200 ${
@@ -310,7 +317,7 @@ export default function Layout() {
       <main className="flex-1 overflow-y-auto print:block print:h-auto print:overflow-visible">
         <div className="p-6 md:p-8 h-full print:p-0 print:h-auto">
           <div className="max-w-7xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-8 min-h-[calc(100vh-4rem)] print:max-w-none print:shadow-none print:border-0 print:rounded-none print:p-0 print:min-h-0">
-            <Outlet />
+            <Outlet key={resetKey} />
           </div>
         </div>
       </main>

@@ -25,7 +25,7 @@ const PARAMETROS_METODOLOGICOS_PADRAO = {
   n_min_lgpd: 10,
   corte_delta_cliff: 0.33, // Limiar de diferença moderada (|delta de Cliff|)
   k_max: 5,
-  n_perm: 499,
+  n_perm: 1999,
 };
 
 const parseInteiroSeguro = (valor, padrao) => {

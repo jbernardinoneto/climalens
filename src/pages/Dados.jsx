@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
-import { Database, FileUp, Trash2, FileSpreadsheet } from 'lucide-react';
+import { Database, FileUp, Trash2, FileSpreadsheet, Pencil, CheckCircle } from 'lucide-react';
 
 export default function Dados() {
   const { t, i18n } = useTranslation();
@@ -34,8 +34,26 @@ export default function Dados() {
           const primeiraAba = workbook.SheetNames[0];
           const worksheet = workbook.Sheets[primeiraAba];
 
-          // Converte automaticamente para um Array de Objetos JSON
-          const jsonDados = XLSX.utils.sheet_to_json(worksheet);
+          // Converte para um Array de Objetos JSON.
+          // defval: '' garante que TODAS as colunas do cabeçalho existam em todas as linhas,
+          // mesmo quando a célula está vazia (sem isso, uma coluna cuja 1ª resposta está
+          // em branco some, pois as demais páginas leem as colunas a partir da 1ª linha).
+          const linhasBrutas = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+
+          // Descarta colunas sem título (__EMPTY...) que estejam totalmente vazias,
+          // comuns quando a planilha tem formatação além da última coluna usada.
+          const colunasSemTituloVazias = Object.keys(linhasBrutas[0] || {}).filter(
+            (col) =>
+              col.startsWith('__EMPTY') &&
+              linhasBrutas.every((linha) => String(linha[col] ?? '').trim() === '')
+          );
+          const jsonDados = colunasSemTituloVazias.length
+            ? linhasBrutas.map((linha) => {
+                const limpa = { ...linha };
+                colunasSemTituloVazias.forEach((col) => delete limpa[col]);
+                return limpa;
+              })
+            : linhasBrutas;
           resolve(jsonDados);
         } catch (error) {
           reject(error);
@@ -265,75 +283,110 @@ export default function Dados() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {datasets.map((dataset) => (
-                <div
-                  key={dataset.id}
-                  className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between"
-                >
-                  <div>
-                    {editandoId === dataset.id ? (
-                      <div>
-                        <label
-                          htmlFor={`rename-repo-${dataset.id}`}
-                          className="sr-only"
-                        >
-                          {t('dataPage.clickToRename')}
-                        </label>
-                        <input
-                          id={`rename-repo-${dataset.id}`}
-                          type="text"
-                          value={novoNome}
-                          onChange={(e) => setNovoNome(e.target.value)}
-                          onBlur={() => salvarNovoNome(dataset.id, dataset.nome)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              salvarNovoNome(dataset.id, dataset.nome);
-                            }
-                            if (e.key === 'Escape') setEditandoId(null);
-                          }}
-                          autoFocus
-                          className="w-full font-bold text-gray-800 text-lg bg-transparent border-b-2 border-[#00b4d8] outline-none focus:ring-0 px-0 py-0"
-                        />
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditandoId(dataset.id);
-                          setNovoNome(dataset.nome);
-                        }}
-                        title={t('dataPage.clickToRename')}
-                        aria-label={`${dataset.nome} — ${t('dataPage.clickToRename')}`}
-                        className="flex items-center gap-1.5 w-full px-3.5 py-1.5 bg-sky-800 hover:bg-sky-900 text-white text-s font-semibold rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
+              {datasets.map((dataset) => {
+                const etapa = dataset.estadoProcessamento?.resultadosGerais
+                  ? t('dataPage.stageProcessed', { defaultValue: 'Processado' })
+                  : Object.keys(dataset.estadoCategorizacao?.mapeamento || {}).length > 0
+                    ? t('dataPage.stageCategorized', { defaultValue: 'Categorizado' })
+                    : dataset.estadoLimpeza
+                      ? t('dataPage.stageCleaned', { defaultValue: 'Limpeza feita' })
+                      : t('dataPage.stageLoaded', { defaultValue: 'Carregado' });
+                const etapaAvancada = Boolean(
+                  dataset.estadoProcessamento?.resultadosGerais ||
+                    Object.keys(dataset.estadoCategorizacao?.mapeamento || {}).length > 0
+                );
+
+                return (
+                  <div
+                    key={dataset.id}
+                    className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-sky-400 transition-all flex flex-col justify-between"
+                  >
+                    <div>
+                      {editandoId === dataset.id ? (
+                        <div>
+                          <label htmlFor={`rename-repo-${dataset.id}`} className="sr-only">
+                            {t('dataPage.clickToRename')}
+                          </label>
+                          <input
+                            id={`rename-repo-${dataset.id}`}
+                            type="text"
+                            value={novoNome}
+                            onChange={(e) => setNovoNome(e.target.value)}
+                            onBlur={() => salvarNovoNome(dataset.id, dataset.nome)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                salvarNovoNome(dataset.id, dataset.nome);
+                              }
+                              if (e.key === 'Escape') setEditandoId(null);
+                            }}
+                            autoFocus
+                            className="w-full font-bold text-gray-800 text-lg bg-transparent border-b-2 border-sky-500 outline-none focus:ring-0 px-0 py-0"
+                          />
+                          <p className="text-xs text-gray-500 mt-1">
+                            {t('dataPage.renameHint', {
+                              defaultValue: 'Enter para salvar, Esc para cancelar.',
+                            })}
+                          </p>
+                        </div>
+                      ) : (
+                        <h3 className="font-bold text-gray-800 text-lg truncate" title={dataset.nome}>
+                          {dataset.nome}
+                        </h3>
+                      )}
+
+                      <p className="text-sm text-gray-500 mt-1">
+                        {t('dataPage.recordsCount', { count: dataset.dados.length })}
+                      </p>
+                      <p className="text-xs text-gray-400 mt-1">
+                        {t('dataPage.createdAt', {
+                          date: new Date(dataset.dataCriacao).toLocaleDateString(i18n.language),
+                        })}
+                      </p>
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs min-w-0 ${
+                          etapaAvancada ? 'font-medium text-sky-800' : 'text-gray-600'
+                        }`}
                       >
-                        <Database size={20} aria-hidden="true" /> {dataset.nome}
-                      </button>
-                    )}
+                        <CheckCircle
+                          size={14}
+                          className={`shrink-0 ${etapaAvancada ? 'text-sky-700' : 'text-gray-400'}`}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{etapa}</span>
+                      </span>
 
-                    <p className="text-sm text-gray-500 mt-1">
-                      {t('dataPage.recordsCount', { count: dataset.dados.length })}
-                    </p>
-                    <p className="text-xs text-gray-400 mt-1">
-                      {t('dataPage.createdAt', {
-                        date: new Date(dataset.dataCriacao).toLocaleDateString(i18n.language),
-                      })}
-                    </p>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditandoId(dataset.id);
+                            setNovoNome(dataset.nome);
+                          }}
+                          title={t('dataPage.clickToRename')}
+                          aria-label={`${t('dataPage.clickToRename')}: ${dataset.nome}`}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-sky-800 hover:bg-sky-900 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
+                        >
+                          <Pencil size={14} className="shrink-0" aria-hidden="true" />
+                          <span>{t('dataPage.renameButton', { defaultValue: 'Renomear' })}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deletarDataset(dataset.id, dataset.nome)}
+                          title={t('dataPage.deleteRepoTitle')}
+                          aria-label={`${t('dataPage.deleteRepoTitle')}: ${dataset.nome}`}
+                          className="inline-flex items-center p-1.5 text-red-700 border border-red-200 hover:bg-red-50 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-red-400 focus:ring-offset-1"
+                        >
+                          <Trash2 size={16} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
                   </div>
-
-                  <div className="mt-4 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => deletarDataset(dataset.id, dataset.nome)}
-                      className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-red-400"
-                      title={t('dataPage.deleteRepoTitle')}
-                      aria-label={`${t('dataPage.deleteRepoTitle')}: ${dataset.nome}`}
-                    >
-                      <Trash2 size={20} aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
