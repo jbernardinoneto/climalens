@@ -38,6 +38,32 @@ const parseInteiroSeguro = (valor, padrao) => {
  * Controle segmentado padronizado para todas as escolhas metodológicas
  * tanto na Preparação quanto na Pausa Diagnóstica.
  */
+/**
+ * Estimativa de tempo exibida durante o processamento, conforme o tamanho da base.
+ * Referência aproximada: no navegador, o motor é mais lento que em um computador servidor.
+ */
+function estimarTempoProcessamento(n) {
+  if (!Number.isFinite(n) || n <= 0) {
+    return { texto: 'O processamento pode levar alguns segundos ou minutos.', grande: false };
+  }
+  if (n <= 500) {
+    return { texto: 'Costuma levar alguns segundos.', grande: false };
+  }
+  if (n <= 1500) {
+    return { texto: 'Pode levar de alguns segundos a cerca de um minuto.', grande: false };
+  }
+  if (n <= 3000) {
+    return { texto: 'Pode levar alguns minutos.', grande: false };
+  }
+  return {
+    texto:
+      'Base grande: pode levar vários minutos e exigir muita memória do computador. ' +
+      'Feche outras abas e programas pesados. Se a página parecer travada, aguarde: ' +
+      'o cálculo continua em segundo plano.',
+    grande: true,
+  };
+}
+
 function LinhaOpcaoSegmentada({ titulo, descricao, valorAtual, opcoes, onChange, compacto = false }) {
   return (
     <div
@@ -115,6 +141,7 @@ export default function Processamento() {
 
   const [mensagemProgresso, setMensagemProgresso] = useState('');
   const [progresso, setProgresso] = useState(0);
+  const [nBaseProcessamento, setNBaseProcessamento] = useState(null);
   const [motorAquecido, setMotorAquecido] = useState(false);
 
   // Escolhas metodológicas enxutas (worker 4.1.5)
@@ -243,6 +270,7 @@ export default function Processamento() {
 
     const { dadosLimpos, mapeamentoValido, escalaConfig } =
       extrairPayloadBase(datasetAtivo);
+    setNBaseProcessamento(dadosLimpos.length);
 
     const worker = obterOuCriarWorker();
 
@@ -306,6 +334,7 @@ export default function Processamento() {
 
     const { dadosLimpos, mapeamentoValido, escalaConfig: escalaOriginal } =
       extrairPayloadBase(datasetAtivo);
+    setNBaseProcessamento(dadosLimpos.length);
 
     // A escala vem sempre da Categorização (obrigatória); não é ajustada na pausa.
     const escalaConfigFinal = escalaOriginal;
@@ -979,11 +1008,31 @@ export default function Processamento() {
 
           <p className="text-sky-800 font-medium animate-pulse">{mensagemProgresso}</p>
 
-          <div>
+          <div className="space-y-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-sky-50 text-sky-800 border border-sky-200">
               <Coffee size={13} className="shrink-0" aria-hidden="true" />
               <span>Hora do café!</span>
             </span>
+            {(() => {
+              const estimativa = estimarTempoProcessamento(nBaseProcessamento);
+              return (
+                <p
+                  role="note"
+                  className={`max-w-xl mx-auto text-xs leading-relaxed ${
+                    estimativa.grande
+                      ? 'bg-amber-50 text-amber-900 border border-amber-300 rounded-lg px-3 py-2'
+                      : 'text-gray-600'
+                  }`}
+                >
+                  {Number.isFinite(nBaseProcessamento) && nBaseProcessamento > 0 && (
+                    <strong>
+                      Base com {nBaseProcessamento.toLocaleString('pt-BR')} respondentes.{' '}
+                    </strong>
+                  )}
+                  {estimativa.texto} Mantenha esta aba aberta até o fim.
+                </p>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -1397,6 +1446,14 @@ export default function Processamento() {
               Escala {resFinal.meta?.escala?.min} a {resFinal.meta?.escala?.max} •{' '}
               {resFinal.meta?.n_valido_analise} respondentes analisados na escala original
             </p>
+            {resFinal.meta?.aviso_base_grande && (
+              <p
+                role="note"
+                className="max-w-xl mx-auto mt-2 text-xs text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2"
+              >
+                {resFinal.meta.aviso_base_grande}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-left max-w-4xl mx-auto">

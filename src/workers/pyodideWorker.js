@@ -7,11 +7,11 @@ let motorPyodide = null;
 let promessaInicializacao = null;
 
 /**
- * MOTOR ESTATÍSTICO ENXUTO E DIDÁTICO (v4.1.7)
+ * MOTOR ESTATÍSTICO (v4.1.8)
  * Indica INDÍCIOS de microclima (forte, moderado ou fraco), sem cravar diagnóstico.
  * Só grupos demográficos podem receber indício de microclima; clusters são apenas
  * "perfis de percepção" para exploração.
- * Focado em 4 técnicas tangíveis + Painel de Ressalvas para gestão pública:
+ * Focado em 4 técnicas  + Painel de Ressalvas para gestão pública:
  *   1. Escores brutos na escala original + Alfa de Cronbach e Spearman (validação)
  *   2. Kruskal-Wallis + Delta de Cliff + Árvore de Decisão por Permutação (Via Demográfica)
  *   3. Distância de Gower + Agrupamento PAM / CLARA guiado por Silhueta (Via de Percepção)
@@ -140,7 +140,7 @@ def parametrizar_opcoes(opcoes_raw):
         "n_min_fusao_demo": 5,                # Alerta para categorias demográficas muito raras (< 5)
         "n_min_lgpd": 10,                     # Regra ética/LGPD: nenhum grupo ou célula exposta com < 10 pessoas
         "alpha_sig": 0.05,                    # Nível de significância estatística (5%)
-        "corte_delta_cliff": 0.33,            # Limiar de efeito moderado na literatura (Romano et al., 2006)
+        "corte_delta_cliff": 0.33,            # Limiar de efeito moderado do Delta de Cliff
         "k_min": 2,
         "k_max": 5,                           # Testa de 2 a 5 clusters de percepção (fácil leitura gerencial)
         "n_perm": 1999,                       # Sorteios do teste de parada da Árvore de Decisão
@@ -179,18 +179,12 @@ def _resolver_escala(escala_cfg, contagens_num):
         s_min, s_max = int(round(float(min_exp))), int(round(float(max_exp)))
         return [float(v) for v in range(s_min, s_max + 1)], "definida_usuario"
 
-    inteiros = {int(round(k)): cnt for k, cnt in contagens_num.items() if float(k).is_integer()}
-    if inteiros:
-        tot = max(sum(inteiros.values()), 1)
-        principais = [k for k, c in inteiros.items() if (0 <= k <= 10) or (c / float(tot) >= 0.05)]
-        if not principais:
-            principais = list(inteiros.keys())
-        s_min, s_max = min(principais), max(principais)
-        if s_max <= s_min:
-            s_max = s_min + 4
-        return [float(v) for v in range(s_min, s_max + 1)], "auto_detectada"
-
-    raise ValueError("Não foram encontradas respostas válidas nas colunas de dimensões.")
+    # Escala obrigatória: sem ela, o motor não tenta adivinhar (uma planilha com erros
+    # levaria a uma escala errada). A página Categorização exige a escala antes de salvar.
+    raise ValueError(
+        "A escala do questionário não foi informada. Defina a escala (valor mínimo e máximo) "
+        "na página Categorização antes de processar."
+    )
 
 
 def classificar_celula(val, mapa_custom_norm):
@@ -306,7 +300,7 @@ def ler_respostas_escala(df_bruto, cols_dim, itens_invertidos, escala_cfg=None):
         else float(math.floor(ponto_medio) + 1)
     )
 
-    # Limite clássico de consenso de Burke & Dunlap (2002): AD_M <= Amplitude / 6
+    # Limite de consenso: AD_M <= número de opções da escala / 6
     # Ex.: escala de 5 pontos -> desvio médio até 0,83 ponto; escala de 6 pontos -> até 1,00 ponto.
     corte_adm = n_cat / 6.0
 
@@ -382,8 +376,12 @@ def validar_consistencia_dimensao(df_bloco):
     cov_mat = np.nan_to_num(cov_mat, nan=0.0)
     soma_var = float(np.trace(cov_mat))
     soma_total = float(np.sum(cov_mat))
-    alfa = (k / float(k - 1)) * (1.0 - (soma_var / soma_total)) if soma_total > 1e-9 else 0.0
-    alfa = float(np.clip(alfa, -1.0, 1.0))
+    # Sem variação nas respostas (todos marcaram igual), o alfa não pode ser calculado: fica vazio
+    if soma_total > 1e-9 and soma_var > 1e-9:
+        alfa = (k / float(k - 1)) * (1.0 - (soma_var / soma_total))
+        alfa = round(float(np.clip(alfa, -1.0, 1.0)), 4)
+    else:
+        alfa = None
 
     arr = df_bloco.to_numpy(dtype=float)
     corrs = {}
@@ -406,7 +404,7 @@ def validar_consistencia_dimensao(df_bloco):
 
     return {
         "n_itens": k,
-        "alfa_cronbach": round(alfa, 4),
+        "alfa_cronbach": alfa,
         "correlacao_item_resto_spearman": corrs,
         "itens_alerta_inversao": alertas_inv,
     }
@@ -449,7 +447,7 @@ def calcular_escores_dimensoes(df_notas, mapa_dim_itens, info_escala, min_itens_
 
 def matriz_distancia_gower(df_escores, info_escala):
     """
-    Distância de Gower (1971) clássica sobre os escores das dimensões:
+    Distância de Gower sobre os escores das dimensões (usada nos perfis de percepção):
     Para cada par de respondentes, mede a diferença média entre suas notas dividida pela
     amplitude da escala, considerando APENAS as dimensões que ambos responderam.
     Varia de 0 (perfis idênticos) a 1 (opostos extremos da escala).
@@ -481,9 +479,45 @@ def matriz_distancia_gower(df_escores, info_escala):
     return D
 
 
+def matriz_distancia_arvore(df_escores, info_escala):
+    """
+    Distância usada só pela árvore de decisão (os perfis de percepção seguem com Gower).
+    Para cada par de respondentes, eleva ao quadrado a diferença entre suas notas em cada
+    dimensão (na escala de 0 a 1), tira a média nas dimensões que ambos responderam e
+    devolve essa média (já ao quadrado, que é o que a árvore usa).
+    Elevar ao quadrado dá mais peso às dimensões em que um grupo se afasta muito do
+    restante, o que torna a árvore mais sensível a diferenças concentradas em poucas
+    dimensões, sem aumentar os alarmes falsos nas simulações.
+    """
+    X = df_escores.to_numpy(dtype=float)
+    n, p = X.shape
+    if n <= 1:
+        return np.zeros((n, n), dtype=float)
+
+    amp_escala = max(float(info_escala["max"] - info_escala["min"]), 1e-9)
+    Z = (X - float(info_escala["min"])) / amp_escala
+
+    soma_quad = np.zeros((n, n), dtype=float)
+    soma_pesos = np.zeros((n, n), dtype=float)
+    for k in range(p):
+        zk = Z[:, k]
+        valido = ~np.isnan(zk)
+        par_valido = np.outer(valido, valido)
+        zk_limpo = np.where(valido, zk, 0.0)
+        soma_quad += np.where(par_valido, (zk_limpo[:, None] - zk_limpo[None, :]) ** 2, 0.0)
+        soma_pesos += par_valido.astype(float)
+
+    D2 = np.divide(soma_quad, np.maximum(soma_pesos, 1.0))
+    sem_comum = soma_pesos == 0
+    if np.any(sem_comum):
+        D2[sem_comum] = float(np.median(D2[~sem_comum])) if np.any(~sem_comum) else 0.25
+    np.fill_diagonal(D2, 0.0)
+    return D2
+
+
 def calcular_consenso_adm(df_notas, indices_pos, mapa_dim_itens, info_escala):
     """
-    Mede o consenso interno do grupo pelo Índice de Desvio Médio - AD_M (Burke & Dunlap, 2002):
+    Mede o consenso interno do grupo pelo Índice de Desvio Médio - AD_M:
     Informa, em PONTOS REAIS da escala (ex.: 0,65 ponto), o quanto os membros do grupo
     desviam da média do próprio grupo. Se AD_M <= Amplitude/6, há forte consenso interno.
     """
@@ -523,7 +557,7 @@ def calcular_consenso_adm(df_notas, indices_pos, mapa_dim_itens, info_escala):
 def delta_cliff_simples(x_grupo, y_ref):
     """
     Delta de Cliff (-1 a +1): mede a separação não-paramétrica entre dois grupos.
-    Classificação de Romano et al. (2006):
+    Faixas de magnitude:
       < 0,15: desprezível | 0,15 a 0,32: pequeno | 0,33 a 0,46: moderado | >= 0,47: grande
     """
     x = x_grupo[~np.isnan(x_grupo)]
@@ -673,9 +707,10 @@ def analisar_demografia_kruskal(escores_media, escores_mediana, df_demo, alpha_s
     return res
 
 
-def arvore_decisao_permutacional(D_gower, df_demo, minbucket, alpha_sig, rng, n_perm=499, max_prof=3):
+def arvore_decisao_permutacional(D2_arvore, df_demo, minbucket, alpha_sig, rng, n_perm=1999, max_prof=3):
     """
-    Árvore de Decisão Condicional operando diretamente sobre a matriz de Distância de Gower:
+    Árvore de Decisão Condicional operando sobre a matriz de diferenças ao quadrado
+    entre as notas das dimensões (ver matriz_distancia_arvore):
       - Não exige normalidade nem exclui quem tem dimensão com 'Não se aplica'.
       - Em cada nó, testa por sorteio (permutação) qual variável demográfica mais reduz
         as distâncias de percepção dentro dos grupos.
@@ -683,7 +718,7 @@ def arvore_decisao_permutacional(D_gower, df_demo, minbucket, alpha_sig, rng, n_
         mantiverem pelo menos 'minbucket' respondentes (proteção LGPD, ex.: n >= 10).
     """
     n_total = len(df_demo)
-    D2 = D_gower ** 2
+    D2 = D2_arvore
     rotulos_folha = np.empty(n_total, dtype=object)
     folhas_lista = []
     cont_folha, cont_no = [0], [0]
@@ -804,7 +839,6 @@ def arvore_decisao_permutacional(D_gower, df_demo, minbucket, alpha_sig, rng, n_
             "n": int(n_no),
             "variavel_divisao": col_venc,
             "p_ajustado_sidak": round(p_ajustado, 5),
-            "p_bonferroni": round(p_ajustado, 5),
             "categorias_esquerda": [str(c) for c in melhor_esq],
             "categorias_direita": [str(c) for c in melhor_dir],
             "esquerda": _dividir(indices[mask_esq], regras + [reg_e], prof + 1),
@@ -1567,7 +1601,7 @@ def executar_fase2_agrupamentos(payload_json):
             "mediana": round(float(np.median(vmd)), 3) if len(vmd) > 0 else None,
             "iiq": round(float(q75 - q25), 3),
             "pomp": round(float(escores_pomp[dim].mean()), 2),
-            "percentual_favoravel": round(float(np.mean(it_v >= corte_fav) * 100.0), 2) if len(it_v) > 0 else 0.0,
+            "percentual_favoravel": round(float(np.mean(it_v >= corte_fav) * 100.0), 2) if len(it_v) > 0 else None,
             "concordancia_global": consenso_inst["por_dimensao"].get(dim),
             # Recalculado só com as afirmativas mantidas (após itensExcluidos)
             "psicometria": validar_consistencia_dimensao(df_notas[cols_d]),
@@ -1575,13 +1609,19 @@ def executar_fase2_agrupamentos(payload_json):
 
     emitir_progresso("Executando Via Demográfica (Kruskal-Wallis e Árvore de Decisão)...", 65)
 
-    D_gower = matriz_distancia_gower(escores_med, info_escala)
     kruskal_demo = analisar_demografia_kruskal(escores_med, escores_mdn, df_demo, alpha_sig, n_min_lgpd)
+    D2_arvore = matriz_distancia_arvore(escores_med, info_escala)
     arvore_json, folhas_brutas, rotulos_folha = arvore_decisao_permutacional(
-        D_gower, df_demo, minbucket=n_min_lgpd, alpha_sig=alpha_sig, rng=rng, n_perm=int(opcoes["n_perm"])
+        D2_arvore, df_demo, minbucket=n_min_lgpd, alpha_sig=alpha_sig, rng=rng, n_perm=int(opcoes["n_perm"])
     )
 
+    del D2_arvore
+    gc.collect()
+
     emitir_progresso("Calculando perfis de percepção (exploratórios)...", 82)
+
+    # Gower só é calculada depois de liberar a matriz da árvore (menos memória ao mesmo tempo)
+    D_gower = matriz_distancia_gower(escores_med, info_escala)
 
     sol_pam = agrupar_percepcoes_pam(
         escores_med, D_gower, info_escala, int(opcoes["k_min"]), int(opcoes["k_max"]), n_min_lgpd, rng, opcoes.get("kForcadoNivel")
@@ -1613,6 +1653,8 @@ def executar_fase2_agrupamentos(payload_json):
 
         if not arvore_dividiu:
             tipologia = "População geral (sem divisão demográfica significativa)"
+            chk_f["grau_evidencia"] = "Não se aplica (sem divisão demográfica)"
+            chk_f["aprovado_todas_travas"] = False
         elif eh_maioria:
             tipologia = "Maioria institucional (grupo de referência)"
         else:
@@ -1708,12 +1750,17 @@ def executar_fase2_agrupamentos(payload_json):
 
     resultado_final = {
         "meta": {
-            "versao_motor": "4.1.7-enxuto-didatico",
+            "versao_motor": "4.1.8-enxuto-didatico",
             "n_bruto": ESTADO_SESSAO["n_bruto"],
             "n_valido_analise": n_analise,
             "escala": info_escala,
             "itens_excluidos_agrupamento": sorted(list(itens_excluidos)),
             "microdados_incluidos": False,
+            "aviso_base_grande": (
+                f"Base com {n_analise} respondentes: no navegador o processamento pode levar vários "
+                "minutos e exigir muita memória. Se travar, feche outras abas e tente novamente."
+                if n_analise > 3000 else None
+            ),
             "opcoes_calculo": opcoes,
         },
         "clima_geral": {
