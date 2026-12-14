@@ -28,21 +28,25 @@ import {
   FileSpreadsheet,
   ShieldAlert,
   Info,
+  ChevronDown,
 } from 'lucide-react';
 
+// Média institucional no Radar: cinza neutro fora da paleta dos grupos, para não coincidir com a cor do grupo.
+const COR_RADAR_INSTITUICAO = '#64748b';
+
 const CORES_CATEGORIAS = [
-  '#08273D',
-  '#D62828',
-  '#F4A261',
-  '#4361EE',
-  '#E76F51',
-  '#52B788',
-  '#9B2226',
-  '#2EC4B6',
-  '#7209B7',
-  '#E9C46A',
-  '#168AAD',
-  '#6C757D',
+  '#59A0B5',
+  '#8490CC',
+  '#74B6B0',
+  '#CFBE96',
+  '#BC7676',
+  '#8E9396',
+  '#3C6887',  
+  '#D4AF92',  
+  '#CA978A',
+  '#88B09D',
+  '#AC5E61',  
+  '#914FBD'  
 ];
 
 function interpretarSilhueta(valor) {
@@ -114,16 +118,21 @@ function NoEstruturaArvore({ no, profundidade = 0 }) {
 /**
  * Bloco explicativo de cada aba: método usado e como ler os resultados.
  * Usa <details>/<summary>, que leitores de tela anunciam como "expandido/recolhido".
+ * Começa recolhido; o usuário expande clicando no título.
  */
 function PainelExplicativo({ titulo, cards, className = '' }) {
   return (
     <details
-      open
-      className={`bg-sky-50 rounded-xl border border-sky-200 text-xs text-gray-800 ${className}`}
+      className={`group bg-sky-50 rounded-xl border border-sky-200 text-xs text-gray-800 ${className}`}
     >
       <summary className="px-4 py-3 cursor-pointer font-semibold text-sky-950 flex items-center gap-2 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
         <Info size={16} className="text-sky-800 shrink-0" aria-hidden="true" />
-        {titulo}
+        <span className="flex-1">{titulo}</span>
+        <ChevronDown
+          size={16}
+          className="text-sky-800 shrink-0 transition-transform group-open:rotate-180"
+          aria-hidden="true"
+        />
       </summary>
       <div className="px-4 pb-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
         {cards.map((card) => (
@@ -227,6 +236,15 @@ export default function Resultados() {
       null,
     [todosGrupos, microclimasDestaque, outrosGrupos, grupoSelecionadoId]
   );
+
+  // Cor do grupo selecionado no Radar: a mesma bolinha da lista de indícios de microclima.
+  // Demais grupos (sem bolinha na lista) mantêm a cor anterior do Radar.
+  const corRadarGrupo = useMemo(() => {
+    const idx = grupoSelecionado
+      ? microclimasDestaque.findIndex((g) => g.id_grupo === grupoSelecionado.id_grupo)
+      : -1;
+    return idx >= 0 ? CORES_CATEGORIAS[idx % CORES_CATEGORIAS.length] : CORES_CATEGORIAS[1];
+  }, [grupoSelecionado, microclimasDestaque]);
 
   // Dados para o Radar do grupo selecionado vs. média institucional
   const dadosRadarGrupo = useMemo(() => {
@@ -792,15 +810,16 @@ export default function Resultados() {
                         <Radar
                           name={`Grupo ${grupoSelecionado.id_grupo}`}
                           dataKey="Grupo"
-                          stroke={CORES_CATEGORIAS[1]}
-                          fill={CORES_CATEGORIAS[1]}
+                          stroke={corRadarGrupo}
+                          fill={corRadarGrupo}
                           fillOpacity={0.28}
                         />
                         <Radar
                           name="Média Institucional"
                           dataKey="Instituicao"
-                          stroke={CORES_CATEGORIAS[0]}
-                          fill={CORES_CATEGORIAS[0]}
+                          stroke={COR_RADAR_INSTITUICAO}
+                          fill={COR_RADAR_INSTITUICAO}
+                          strokeDasharray="5 3"
                           fillOpacity={0.18}
                         />
                         <Legend wrapperStyle={{ fontSize: '12px' }} />
