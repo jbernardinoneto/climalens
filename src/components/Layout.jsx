@@ -85,14 +85,14 @@ export default function Layout() {
   });
 
   return (
-    <div className="flex h-screen w-full bg-slate-50 font-sans text-slate-900 overflow-hidden print:block print:h-auto print:overflow-visible print:bg-white">
+    <div className="fixed inset-0 flex bg-slate-50 font-sans text-slate-900 overflow-hidden print:static print:block print:h-auto print:overflow-visible print:bg-white">
       {/* Sidebar Retrátil */}
       <aside
         aria-label={t('layout.sidebarLabel', { defaultValue: 'Barra lateral de navegação' })}
         className={`${isExpanded ? 'w-64' : 'w-20'}
-        bg-white border-r border-slate-200 transition-all duration-300 ease-in-out flex flex-col z-20 print:hidden`}
+        bg-white border-r border-slate-200 transition-all duration-300 ease-in-out flex flex-col shrink-0 h-full z-20 print:hidden`}
       >
-        <div className="mx-auto block">
+        <div className="mx-auto block shrink-0 pt-2">
           <a
             href="/"
             aria-label={`${t('layout.brandNameAlt')} - ${t('layout.brandHomeAlt')}`}
@@ -103,12 +103,13 @@ export default function Layout() {
               aria-hidden="true"
               width="150"
               height="170"
+              className="h-auto w-auto max-w-full max-h-28 object-contain"
             />
           </a>
         </div>
 
         {/* Header da Sidebar */}
-        <div className="h-16 flex items-center justify-between px-4 border-b border-slate-100">
+        <div className="h-9 shrink-0 flex items-center justify-between px-3 border-b border-slate-100">
           <div
             className={`flex items-center overflow-hidden transition-all duration-300 ${
               isExpanded ? 'w-full opacity-100' : 'w-0 opacity-0'
@@ -119,14 +120,14 @@ export default function Layout() {
             onClick={() => setIsExpanded(!isExpanded)}
             aria-label={sidebarToggleLabel}
             aria-expanded={isExpanded}
-            className={`p-2 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors ${
+            className={`p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors ${
               isExpanded ? '' : 'mx-auto w-full flex justify-center'
             }`}
           >
             {isExpanded ? (
-              <PanelLeftClose size={20} aria-hidden="true" />
+              <PanelLeftClose size={17} aria-hidden="true" />
             ) : (
-              <PanelLeft size={20} aria-hidden="true" />
+              <PanelLeft size={17} aria-hidden="true" />
             )}
           </button>
         </div>
@@ -134,7 +135,7 @@ export default function Layout() {
         {/* Navegação Principal */}
         <nav
           aria-label={t('layout.mainNavLabel', { defaultValue: 'Navegação principal' })}
-          className="flex-1 px-3 py-6 space-y-1.5 overflow-y-auto overflow-x-hidden"
+          className="flex-1 min-h-0 px-3 py-2 space-y-0.5 overflow-y-auto overflow-x-hidden"
         >
           {menuItems.map((item) => (
             <NavLink
@@ -147,17 +148,17 @@ export default function Layout() {
               }}
               aria-label={item.name}
               className={({ isActive }) =>
-                `group relative flex items-center px-3 py-2.5 rounded-lg transition-all duration-200 ${
+                `group relative flex items-center px-3 py-1.5 text-sm rounded-lg transition-all duration-200 ${
                   isActive
                     ? 'bg-sky-100 text-sky-800 font-medium'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 } ${!isExpanded && 'justify-center'}`
               }
             >
-              <item.icon size={20} className="shrink-0" aria-hidden="true" />
+              <item.icon size={17} className="shrink-0" aria-hidden="true" />
 
               <span
-                className={`ml-3 whitespace-nowrap transition-all duration-300 ${
+                className={`ml-2.5 whitespace-nowrap transition-all duration-300 ${
                   isExpanded ? 'opacity-100 translate-x-0 block' : 'opacity-0 -translate-x-4 hidden'
                 }`}
               >
@@ -179,8 +180,8 @@ export default function Layout() {
 
         {/* Copyright / Créditos */}
         <div
-          className={`text-xs text-gray-500 text-center transition-all duration-300 overflow-hidden ${
-            isExpanded ? 'opacity-100 max-h-40 px-4 py-2 block' : 'opacity-0 max-h-0 hidden'
+          className={`shrink-0 text-[11px] leading-tight text-gray-500 text-center transition-all duration-300 overflow-hidden ${
+            isExpanded ? 'opacity-100 max-h-40 px-3 py-1.5 block' : 'opacity-0 max-h-0 hidden'
           }`}
         >
           <div className="flex items-center justify-center gap-2">
@@ -189,18 +190,18 @@ export default function Layout() {
               aria-label={`${t('layout.uftAlt')} ${newWindowNotice}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
+              className="p-1 hover:bg-slate-100 rounded-lg transition-colors"
             >
-              <img src="public/uft.png" alt="" aria-hidden="true" width="30" />
+              <img src="public/uft.png" alt="" aria-hidden="true" width="24" />
             </a>
             <a
               href="https://profiap.org.br/"
               aria-label={`${t('layout.profiapAlt')} ${newWindowNotice}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
+              className="p-1 hover:bg-slate-100 rounded-lg transition-colors"
             >
-              <img src="public/profiap.png" alt="" aria-hidden="true" width="50" />
+              <img src="public/profiap.png" alt="" aria-hidden="true" width="40" />
             </a>
           </div>
           <p>
@@ -219,7 +220,7 @@ export default function Layout() {
         </div>
 
         {/* Configurações / Seletor de Idioma no rodapé */}
-        <div ref={settingsRef} className="relative p-3 border-t border-slate-100">
+        <div ref={settingsRef} className="relative shrink-0 px-3 py-1.5 border-t border-slate-100">
           {isSettingsOpen && (
             <div
               role="menu"
@@ -285,16 +286,16 @@ export default function Layout() {
             aria-label={t('menu.settings')}
             aria-expanded={isSettingsOpen}
             aria-haspopup="menu"
-            className={`w-full group relative flex items-center px-3 py-2.5 rounded-lg transition-all duration-200 ${
+            className={`w-full group relative flex items-center px-3 py-1.5 text-sm rounded-lg transition-all duration-200 ${
               isSettingsOpen
                 ? 'bg-sky-100 text-sky-800 font-medium'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             } ${!isExpanded && 'justify-center'}`}
           >
-            <Settings size={20} className="shrink-0" aria-hidden="true" />
+            <Settings size={17} className="shrink-0" aria-hidden="true" />
 
             <span
-              className={`ml-3 whitespace-nowrap transition-all duration-300 flex-1 text-left ${
+              className={`ml-2.5 whitespace-nowrap transition-all duration-300 flex-1 text-left ${
                 isExpanded ? 'opacity-100 translate-x-0 block' : 'opacity-0 -translate-x-4 hidden'
               }`}
             >
@@ -304,7 +305,7 @@ export default function Layout() {
             {isExpanded && (
               <span
                 aria-hidden="true"
-                className="text-xs font-mono uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600"
+                className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600"
               >
                 {currentLangCode}
               </span>
@@ -314,7 +315,7 @@ export default function Layout() {
       </aside>
 
       {/* Área de Conteúdo Principal */}
-      <main className="flex-1 overflow-y-auto print:block print:h-auto print:overflow-visible">
+      <main className="relative flex-1 min-w-0 overflow-y-auto print:static print:block print:h-auto print:overflow-visible">
         <div className="p-6 md:p-8 h-full print:p-0 print:h-auto">
           <div className="max-w-7xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-8 min-h-[calc(100vh-4rem)] print:max-w-none print:shadow-none print:border-0 print:rounded-none print:p-0 print:min-h-0">
             <Outlet key={resetKey} />
