@@ -39,18 +39,18 @@ import {
 const COR_RADAR_INSTITUICAO = '#64748b';
 
 const CORES_CATEGORIAS = [
-  '#59A0B5',
-  '#8490CC',
-  '#74B6B0',
-  '#CFBE96',
-  '#BC7676',
-  '#8E9396',
-  '#3C6887',  
-  '#D4AF92',  
-  '#CA978A',
-  '#88B09D',
-  '#AC5E61',  
-  '#914FBD'  
+  '#224C6A', // azul-marinho
+  '#A09BE1', // lilás
+  '#1D6D88', // petróleo
+  '#F29071', // coral
+  '#AE5D94', // magenta
+  '#5DC8C9', // turquesa
+  '#536CBA', // índigo
+  '#80A89D', // sálvia
+  '#664295', // roxo
+  '#D56E7A', // rosa
+  '#F1B8A6', // pêssego
+  '#459BBB', // azul-céu
 ];
 
 function interpretarSilhueta(valor) {
@@ -1129,7 +1129,7 @@ export default function Resultados() {
                   <Tooltip />
                   <Legend wrapperStyle={{ fontSize: '12px' }} />
                   <Bar dataKey="Mediana" fill={CORES_CATEGORIAS[0]} radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="Media" fill={CORES_CATEGORIAS[3]} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Media" fill={CORES_CATEGORIAS[1]} radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
