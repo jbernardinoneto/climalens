@@ -515,7 +515,7 @@ export default function Resultados() {
                           onClick={() => exportarRepositorio(dataset.id)}
                           aria-label={rotuloExportar}
                           title={rotuloExportar}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 text-xs font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
+                          className="inline-flex justify-center flex-1 items-center gap-1.5 px-3.5 py-1.5 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 text-xs font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
                         >
                           <Download size={14} className="shrink-0" aria-hidden="true" />
                           <span>{t('resultsPage.exportRepo', { defaultValue: 'Exportar CSV' })}</span>
@@ -529,7 +529,7 @@ export default function Resultados() {
                           disabled={Boolean(repositorioPdf)}
                           aria-label={rotuloPdf}
                           title={rotuloPdf}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 text-xs font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1 disabled:opacity-60"
+                          className="inline-flex flex-1 justify-center items-center gap-1.5 px-3.5 py-1.5 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 text-xs font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1 disabled:opacity-60"
                         >
                           <FileText size={14} className="shrink-0" aria-hidden="true" />
                           <span>
