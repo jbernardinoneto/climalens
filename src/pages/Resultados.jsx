@@ -518,7 +518,7 @@ export default function Resultados() {
                           className="inline-flex justify-center flex-1 items-center gap-1.5 px-3.5 py-1.5 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 text-xs font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
                         >
                           <Download size={14} className="shrink-0" aria-hidden="true" />
-                          <span>{t('resultsPage.exportRepo', { defaultValue: 'Exportar CSV' })}</span>
+                          <span>{t('resultsPage.exportRepo', { defaultValue: 'Exportar' })}</span>
                         </button>
                         <button
                           type="button"
