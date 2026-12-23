@@ -12,7 +12,6 @@ import {
   CheckCircle2,
   CheckCircle,
   BarChart2,
-  Download,
   RotateCcw,
   Coffee,
   Settings2,
@@ -436,159 +435,6 @@ export default function Processamento() {
       else atualVar[catRara] = catDestino;
       return { ...prev, [variavelDemo]: atualVar };
     });
-  };
-
-  // Exportação CSV PT-BR alinhada às chaves do motor enxuto v4.0
-  const exportarResultados = () => {
-    const res = datasetAtivo?.estadoProcessamento?.resultadosGerais;
-    if (!res) {
-      setFeedback({
-        type: 'error',
-        message: 'Nenhum resultado processado encontrado para exportação.',
-      });
-      return;
-    }
-
-    const formatarCelula = (valor) => {
-      if (valor === null || valor === undefined) return '';
-      if (typeof valor === 'boolean') return valor ? 'Sim' : 'Não';
-      if (typeof valor === 'number') {
-        if (Number.isInteger(valor)) return String(valor);
-        return valor.toFixed(3).replace('.', ',');
-      }
-      return `"${String(valor).replace(/"/g, '""')}"`;
-    };
-
-    const montarBlocoCSV = (titulo, linhas) => {
-      if (!linhas || linhas.length === 0) return '';
-      const cols = Object.keys(linhas[0]);
-      let bloco = `--- ${titulo} ---\n`;
-      bloco += `${cols.join(';')}\n`;
-      bloco += linhas
-        .map((l) => cols.map((c) => formatarCelula(l[c])).join(';'))
-        .join('\n');
-      return `${bloco}\n\n`;
-    };
-
-    // 1. Clima Geral e Consistência (Alfa de Cronbach + AD_M)
-    const linhasDimensoes = Object.entries(res.clima_geral?.dimensoes || {}).map(
-      ([dim, d]) => ({
-        Dimensao: dim,
-        N_Validos: d.n_validos,
-        Mediana: d.mediana,
-        IIQ: d.iiq,
-        Media: d.media,
-        Percentual_Favoravel: d.percentual_favoravel,
-        POMP: d.pomp,
-        Desvio_Medio_ADM: d.concordancia_global?.adm,
-        Consenso_Interno_OK: d.concordancia_global?.homogeneo,
-        Alfa_Cronbach: d.psicometria?.alfa_cronbach,
-      })
-    );
-
-    // 2. Comparações Demográficas (Kruskal-Wallis + Delta de Cliff)
-    const linhasDemografia = [];
-    Object.entries(res.demografia || {}).forEach(([variavel, info]) => {
-      Object.entries(info.post_hoc || {}).forEach(([dim, st]) => {
-        const resumoMedianas = Object.entries(st.medianas || {})
-          .map(([g, v]) => `${g}: ${Number(v).toFixed(2).replace('.', ',')}`)
-          .join(' | ');
-        linhasDemografia.push({
-          Variavel_Demografica: variavel,
-          Dimensao: dim,
-          Kruskal_H: st.kw_stat,
-          P_Ajustado_FDR: st.p_bh ?? st.p_value,
-          Epsilon2: st.epsilon2,
-          Diferenca_Significativa: st.significativo,
-          Medianas_Grupos_LGPD: resumoMedianas,
-        });
-      });
-    });
-
-    // 3. Indícios de microclima (grupos demográficos) + grau do indício + ressalvas
-    const todosGrupos = [
-      ...(res.triangulacao_homologacao?.climas_de_grupo_homologados || []),
-      ...(res.triangulacao_homologacao?.grupos_candidatos_rejeitados || []),
-    ];
-
-    const linhasMicroclimas = todosGrupos.map((g) => ({
-      ID_Grupo: g.id_grupo,
-      Origem: g.origem,
-      Grau_Evidencia: g.grau_evidencia || g.checklist_homologacao?.grau_evidencia || '',
-      Classificacao: g.tipologia_diagnostica,
-      N_Respondentes: g.n,
-      Percentual_Amostra: g.percentual_amostra,
-      Definicao_ou_Perfil:
-        g.regra_definicao ||
-        (g.marcadores_demograficos_super_representados || [])
-          .map((m) => `${m.variavel}: ${m.categoria}`)
-          .join(' | ') ||
-        'Perfil transversal',
-      Desvio_Medio_ADM: g.concordancia?.adm_medio,
-      Dimensoes_Distintas_e_Concordantes:
-        (g.perfil?.dimensoes_distintas_e_concordantes || []).join(' | ') || 'nenhuma',
-      Concordancia_na_Dimensao_Distinta_OK: g.checklist_homologacao?.concordancia_interna_ok,
-      Maior_Delta_Cliff_Abs: g.perfil?.max_abs_delta_cliff,
-      Dimensao_Mais_Distintiva: g.perfil?.dimensao_mais_distintiva,
-      Dimensao_Maior_Contraste_Geral: g.perfil?.dimensao_maior_contraste_geral,
-      Ressalvas_Para_Verificacao: (g.ressalvas || []).join(' || ') || 'Nenhuma ressalva crítica',
-    }));
-
-    let csvFinal = '';
-    csvFinal += montarBlocoCSV('1. CLIMA GERAL, CONSENSO (ADM) E ALFA DE CRONBACH', linhasDimensoes);
-    csvFinal += montarBlocoCSV('2. COMPARACOES DEMOGRAFICAS (KRUSKAL-WALLIS)', linhasDemografia);
-    csvFinal += montarBlocoCSV('3. INDICIOS DE MICROCLIMA E PAINEL DE RESSALVAS', linhasMicroclimas);
-
-    // 4. Respondentes excluídos por categoria demográfica (sigilo: < 10 oculto)
-    const linhasExclusoes = [];
-    Object.entries(res.auditoria_qualidade?.exclusoes_por_categoria || {}).forEach(
-      ([variavel, cats]) => {
-        Object.entries(cats || {}).forEach(([cat, info]) => {
-          linhasExclusoes.push({
-            Variavel_Demografica: variavel,
-            Categoria: cat,
-            Total: info.n_total,
-            Excluidos: info.menos_de_minimo ? 'menos de 10 (sigilo)' : info.n_excluidos,
-            Percentual_Excluido:
-              info.taxa_exclusao === null || info.taxa_exclusao === undefined
-                ? null
-                : info.taxa_exclusao * 100,
-          });
-        });
-      }
-    );
-
-    // 5. Perfis de percepção (exploratórios) x variáveis demográficas
-    const linhasPerfisDemo = Object.entries(
-      res.via_nao_supervisionada_4b?.nivel?.cruzamento_demografico || {}
-    ).map(([variavel, info]) => ({
-      Variavel_Demografica: variavel,
-      P_Ajustado_FDR: info.p_bh ?? info.p_value,
-      V_de_Cramer: info.v_cramer,
-      Associacao_Significativa: info.significativo,
-      Leitura_Cautelosa: info.aviso_esperados_baixos,
-      Categorias_Fora_do_Teste: (info.categorias_ignoradas_menos_de_5 || []).join(' | '),
-    }));
-
-    csvFinal += montarBlocoCSV(
-      '4. RESPONDENTES EXCLUIDOS POR CATEGORIA (CORTE DE NA)',
-      linhasExclusoes
-    );
-    csvFinal += montarBlocoCSV(
-      '5. PERFIS DE PERCEPCAO (EXPLORATORIO) X DEMOGRAFIA',
-      linhasPerfisDemo
-    );
-
-    const BOM = '\uFEFF';
-    const blob = new Blob([BOM + csvFinal], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `ClimaLens_Indicios_Microclima_${datasetAtivo.nome.replace(/\s+/g, '_')}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
   };
 
   // ============================================================================
@@ -1507,15 +1353,6 @@ export default function Processamento() {
           </div>
 
           <div className="flex flex-wrap justify-center items-center gap-3 pt-4 border-t border-gray-100">
-            <button
-              type="button"
-              onClick={exportarResultados}
-              className="flex items-center gap-2 px-5 py-2.5 bg-white text-gray-700 border border-gray-300 font-medium rounded-lg hover:bg-gray-50 transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
-            >
-              <Download size={18} aria-hidden="true" />
-              <span>Exportar Relatório CSV (PT-BR)</span>
-            </button>
-
             <button
               type="button"
               onClick={() => setFase('preparacao')}

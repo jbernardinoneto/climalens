@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
+import Papa from 'papaparse';
+import RelatorioResultadosPdf from './RelatorioResultadosPdf';
 import {
   ResponsiveContainer,
   BarChart,
@@ -29,6 +31,8 @@ import {
   ShieldAlert,
   Info,
   ChevronDown,
+  Download,
+  FileText,
 } from 'lucide-react';
 
 // Média institucional no Radar: cinza neutro fora da paleta dos grupos, para não coincidir com a cor do grupo.
@@ -154,11 +158,30 @@ function PainelExplicativo({ titulo, cards, className = '' }) {
   );
 }
 
+/**
+ * Converte o repositório inteiro em CSV, sem perda: uma linha por campo do registro,
+ * com o conteúdo em JSON. É o formato que a página Dados reconhece e restaura.
+ */
+function montarCsvRepositorio(repositorio) {
+  const meta = {
+    formato: 'climalens_json_csv',
+    versao: 1,
+    dataExportacao: new Date().toISOString(),
+  };
+  const linhas = Object.entries({ _meta: meta, ...repositorio })
+    .filter(([, valor]) => valor !== undefined)
+    .map(([chave, valor]) => ({ chave, valor_json: JSON.stringify(valor) }));
+
+  return Papa.unparse(linhas, { columns: ['chave', 'valor_json'] });
+}
+
 export default function Resultados() {
   const { t } = useTranslation();
   const datasets = useLiveQuery(() => db.datasets.toArray());
 
   const [datasetAtivo, setDatasetAtivo] = useState(null);
+  const [feedbackExportacao, setFeedbackExportacao] = useState(null);
+  const [repositorioPdf, setRepositorioPdf] = useState(null); // em geração de PDF
   const [abaAtiva, setAbaAtiva] = useState('microclimas'); // 'microclimas' | 'geral' | 'demografia' | 'clusters' | 'auditoria'
   const [grupoSelecionadoId, setGrupoSelecionadoId] = useState(null);
   const [mostrarExploratorios, setMostrarExploratorios] = useState(false);
@@ -343,6 +366,44 @@ export default function Resultados() {
     });
   }, [clustersNivel, dimensoesNomes]);
 
+  const exportarRepositorio = async (id) => {
+    setFeedbackExportacao(null);
+    try {
+      // Lê direto do banco para exportar sempre a versão mais recente
+      const repositorio = await db.datasets.get(id);
+      if (!repositorio) throw new Error('Repositório não encontrado.');
+
+      const blob = new Blob(['\uFEFF' + montarCsvRepositorio(repositorio)], {
+        type: 'text/csv;charset=utf-8;',
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const nomeArquivo = repositorio.nome.trim().replace(/[\s\\/:*?"<>|]+/g, '_');
+      link.href = url;
+      link.download = `ClimaLens_Repositorio_${nomeArquivo}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      setFeedbackExportacao({
+        type: 'success',
+        message: t('resultsPage.exportRepoSuccess', {
+          name: repositorio.nome,
+          defaultValue: `Repositório "${repositorio.nome}" exportado. Para restaurá-lo, carregue o arquivo na página Dados.`,
+        }),
+      });
+    } catch (error) {
+      console.error(error);
+      setFeedbackExportacao({
+        type: 'error',
+        message: t('resultsPage.exportRepoError', {
+          defaultValue: 'Não foi possível exportar o repositório.',
+        }),
+      });
+    }
+  };
+
   // ============================================================================
   // VISÃO 1: SELEÇÃO DE REPOSITÓRIO PROCESSADO
   // ============================================================================
@@ -358,6 +419,28 @@ export default function Resultados() {
           Selecione uma pesquisa processada para explorar os indícios de microclima, o painel de
           ressalvas, as comparações demográficas e os perfis de percepção.
         </p>
+
+        {feedbackExportacao && (
+          <div
+            role={feedbackExportacao.type === 'error' ? 'alert' : 'status'}
+            className={`px-4 py-3 rounded-lg text-sm font-medium border ${
+              feedbackExportacao.type === 'error'
+                ? 'bg-red-50 text-red-800 border-red-200'
+                : 'bg-sky-50 text-sky-800 border-sky-200'
+            }`}
+          >
+            {feedbackExportacao.message}
+          </div>
+        )}
+
+        {repositorioPdf && (
+          <RelatorioResultadosPdf
+            repositorio={repositorioPdf}
+            cores={CORES_CATEGORIAS}
+            corInstituicao={COR_RADAR_INSTITUICAO}
+            onConcluir={() => setRepositorioPdf(null)}
+          />
+        )}
 
         <div aria-live="polite">
           {!datasets ? (
@@ -381,6 +464,14 @@ export default function Resultados() {
                   defaultValue: `${t('resultsPage.openResults', {
                     defaultValue: 'Abrir resultados',
                   })}: ${dataset.nome}`,
+                });
+                const rotuloPdf = t('resultsPage.exportPdfWithName', {
+                  name: dataset.nome,
+                  defaultValue: `Gerar PDF dos resultados: ${dataset.nome}`,
+                });
+                const rotuloExportar = t('resultsPage.exportRepoWithName', {
+                  name: dataset.nome,
+                  defaultValue: `Exportar repositório completo em CSV: ${dataset.nome}`,
                 });
 
                 return (
@@ -418,16 +509,46 @@ export default function Resultados() {
                         </span>
                       </span>
 
-                      <button
-                        type="button"
-                        onClick={() => setDatasetAtivo(dataset)}
-                        aria-label={rotuloAbrirResultados}
-                        title={rotuloAbrirResultados}
-                        className="inline-flex items-center gap-1.5 max-w-full px-3.5 py-1.5 bg-sky-800 hover:bg-sky-900 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
-                      >
-                        <BarChart3 size={14} className="shrink-0" aria-hidden="true" />
-                        <span className="truncate">{rotuloAbrirResultados}</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2 max-w-full">
+                        <button
+                          type="button"
+                          onClick={() => exportarRepositorio(dataset.id)}
+                          aria-label={rotuloExportar}
+                          title={rotuloExportar}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 text-xs font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
+                        >
+                          <Download size={14} className="shrink-0" aria-hidden="true" />
+                          <span>{t('resultsPage.exportRepo', { defaultValue: 'Exportar CSV' })}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFeedbackExportacao(null);
+                            setRepositorioPdf(dataset);
+                          }}
+                          disabled={Boolean(repositorioPdf)}
+                          aria-label={rotuloPdf}
+                          title={rotuloPdf}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 text-xs font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1 disabled:opacity-60"
+                        >
+                          <FileText size={14} className="shrink-0" aria-hidden="true" />
+                          <span>
+                            {repositorioPdf?.id === dataset.id
+                              ? t('resultsPage.exportPdfBusy', { defaultValue: 'Gerando PDF...' })
+                              : t('resultsPage.exportPdf', { defaultValue: 'Gerar PDF' })}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDatasetAtivo(dataset)}
+                          aria-label={rotuloAbrirResultados}
+                          title={rotuloAbrirResultados}
+                          className="inline-flex items-center gap-1.5 max-w-full px-3.5 py-1.5 bg-sky-800 hover:bg-sky-900 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
+                        >
+                          <BarChart3 size={14} className="shrink-0" aria-hidden="true" />
+                          <span className="truncate">{rotuloAbrirResultados}</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
