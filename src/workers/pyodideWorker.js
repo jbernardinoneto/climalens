@@ -7,7 +7,7 @@ let motorPyodide = null;
 let promessaInicializacao = null;
 
 /**
- * MOTOR ESTATÍSTICO (v4.2.1)
+ * MOTOR ESTATÍSTICO (v4.2.2)
  * Indica INDÍCIOS de microclima (forte, moderado ou fraco), sem cravar diagnóstico.
  * Só grupos demográficos podem receber indício de microclima; clusters são apenas
  * "perfis de percepção" para exploração.
@@ -21,6 +21,7 @@ let promessaInicializacao = null;
  *   - fator só é avaliado em um grupo com pelo menos 10 pessoas com nota válida;
  *   - cada par de categorias tem o próprio valor-p (ajustado por Benjamini-Hochberg);
  *   - (v4.2.1) um par só é significativo se o teste geral e o teste do par tiverem p ajustado < 0,05;
+ *   - (v4.2.2) origem das ausências de cada afirmativa com os textos exatos da planilha;
  *   - faixas de leitura da silhueta em quatro níveis;
  *   - sigilo também contra dedução por subtração;
  *   - escolha dos fatores de cada rodada e exportação completa dos resultados.
@@ -407,6 +408,41 @@ def classificar_celula(val, mapa_custom_norm):
     return ("TEXTO_NAO_RECONHECIDO", s_norm, s_orig)
 
 
+def listar_origens_ausencia(valores, fora_escala, n_base, n_min_texto):
+    """
+    Origem das ausências de uma afirmativa, só para o relatório: repete os textos como estão na
+    planilha, do mais ao menos frequente, sem relacioná-los a termos previstos.
+    Recebe apenas as células sem nota. Textos iguais são somados sem diferenciar maiúsculas e
+    espaços extras. Textos com menos de n_min_texto pessoas vão juntos, sem o conteúdo, para
+    "outros_textos": uma resposta escrita livremente pode identificar alguém.
+    """
+    n_branco, n_fora, textos = 0, 0, {}
+    for val, fora in zip(valores, fora_escala):
+        if fora:
+            n_fora += 1
+        elif not normalizar_texto(val):
+            n_branco += 1
+        else:
+            texto = re.sub(r"\s+", " ", str(val)).strip()
+            grafias = textos.setdefault(texto.casefold(), {})
+            grafias[texto] = grafias.get(texto, 0) + 1
+
+    origens, n_outros = [], 0
+    for grafias in textos.values():
+        n = sum(grafias.values())
+        if n >= n_min_texto:
+            origens.append({"tipo": "texto", "texto": max(grafias, key=grafias.get), "n": n})
+        else:
+            n_outros += n
+    origens.sort(key=lambda o: (-o["n"], o["texto"]))
+    for tipo, n in (("outros_textos", n_outros), ("branco", n_branco), ("fora_escala", n_fora)):
+        if n > 0:
+            origens.append({"tipo": tipo, "texto": None, "n": n})
+    for o in origens:
+        o["taxa"] = round(o["n"] / float(n_base), 4)
+    return origens
+
+
 def ler_respostas_escala(df_bruto, cols_dim, itens_invertidos, escala_cfg=None):
     """
     Converte respostas válidas em números da escala e transforma qualquer resposta
@@ -440,39 +476,33 @@ def ler_respostas_escala(df_bruto, cols_dim, itens_invertidos, escala_cfg=None):
     n_cat = len(opcoes_escala)
 
     df_notas = pd.DataFrame(index=df_bruto.index, columns=cols_dim, dtype=float)
-    m_na = pd.DataFrame(False, index=df_bruto.index, columns=cols_dim, dtype=bool)
-    m_ns = pd.DataFrame(False, index=df_bruto.index, columns=cols_dim, dtype=bool)
-    m_br = pd.DataFrame(False, index=df_bruto.index, columns=cols_dim, dtype=bool)
     m_fora = pd.DataFrame(False, index=df_bruto.index, columns=cols_dim, dtype=bool)
     avisos_fora = {}
 
     for col in cols_dim:
         inv = col in itens_invertidos
-        vals, c_na, c_ns, c_br, c_fo = [], [], [], [], []
+        vals, c_fo = [], []
         fora_vistos = set()
 
         for tp, vl, orig in tokens_col[col]:
             if tp == "DESCONSIDERADO":
                 vals.append(np.nan)
-                c_na.append(vl == "NA_ESTRUTURAL")
-                c_ns.append(vl == "NAO_SEI")
-                c_br.append(vl == "BRANCO")
                 c_fo.append(False)
             elif tp == "NUMERICO":
                 if vl in opcoes_set:
                     vals.append((s_max + s_min) - vl if inv else vl)
-                    c_na.append(False); c_ns.append(False); c_br.append(False); c_fo.append(False)
+                    c_fo.append(False)
                 else:
                     vals.append(np.nan)
-                    c_na.append(False); c_ns.append(False); c_br.append(False); c_fo.append(True)
+                    c_fo.append(True)
                     fora_vistos.add(str(orig))
             else:
-                # Texto não reconhecido vira vazio (NaN), mas NÃO conta como branco acidental
+                # Texto não reconhecido vira vazio (NaN)
                 vals.append(np.nan)
-                c_na.append(False); c_ns.append(False); c_br.append(False); c_fo.append(False)
+                c_fo.append(False)
 
         df_notas[col] = vals
-        m_na[col], m_ns[col], m_br[col], m_fora[col] = c_na, c_ns, c_br, c_fo
+        m_fora[col] = c_fo
         if sum(c_fo) > 0:
             avisos_fora[col] = {"quantidade": int(sum(c_fo)), "valores": sorted(fora_vistos)[:15]}
 
@@ -506,8 +536,7 @@ def ler_respostas_escala(df_bruto, cols_dim, itens_invertidos, escala_cfg=None):
         "tokens_nao_reconhecidos": dict(sorted(nao_reconhecidos.items(), key=lambda x: -x[1])[:25]),
         "itens_invertidos_aplicados": sorted(list(itens_invertidos)),
     }
-    mascaras = {"na_estrutural": m_na, "nao_sei": m_ns, "branco": m_br, "fora_escala": m_fora}
-    return df_notas, mascaras, info_escala
+    return df_notas, m_fora, info_escala
 
 
 def preparar_demografia(df_bruto, cols_demo, mapeamento, fusoes_extras, n_min_fusao, n_min_lgpd):
@@ -1752,7 +1781,7 @@ def executar_fase1_diagnostico(payload_json, faixa_progresso=None):
     if not cols_dim:
         raise ValueError("Nenhuma coluna foi classificada como dimensão do clima.")
 
-    df_notas_todas, mascaras, info_escala = ler_respostas_escala(
+    df_notas_todas, m_fora_todas, info_escala = ler_respostas_escala(
         df_bruto, cols_dim, invertidas, opcoes.get("escalaConfig")
     )
     df_demo_todas, auditoria_demo = preparar_demografia(
@@ -1778,7 +1807,8 @@ def executar_fase1_diagnostico(payload_json, faixa_progresso=None):
 
     df_notas_ret = df_notas_todas.loc[validos].reset_index(drop=True)
     df_demo_ret = df_demo_todas.loc[validos].reset_index(drop=True)
-    masks_ret = {k: v.loc[validos].reset_index(drop=True) for k, v in mascaras.items()}
+    m_fora_ret = m_fora_todas.loc[validos].reset_index(drop=True)
+    df_bruto_ret = df_bruto.loc[validos].reset_index(drop=True)
     n_ret = len(df_notas_ret)
 
     if faixa_progresso:
@@ -1792,13 +1822,9 @@ def executar_fase1_diagnostico(payload_json, faixa_progresso=None):
     for dim, cols_b in mapa_dim_itens.items():
         for col in cols_b:
             arr = df_notas_ret[col].to_numpy(dtype=float)
-            m_na = masks_ret["na_estrutural"][col].to_numpy(dtype=bool)
-            m_ns = masks_ret["nao_sei"][col].to_numpy(dtype=bool)
-            m_br = masks_ret["branco"][col].to_numpy(dtype=bool)
-            m_fo = masks_ret["fora_escala"][col].to_numpy(dtype=bool)
-            vals = arr[~np.isnan(arr)]
+            m_aus = np.isnan(arr)
+            vals = arr[~m_aus]
 
-            tx_na = float(np.mean(m_na)) if n_ret > 0 else 0.0
             tx_na_total = (1.0 - len(vals) / float(n_ret)) if n_ret > 0 else 0.0
             if tx_na_total > float(opcoes["corte_na_item"]):
                 itens_alerta_na.append(col)
@@ -1808,10 +1834,12 @@ def executar_fase1_diagnostico(payload_json, faixa_progresso=None):
                 "dimensao": dim,
                 "n_validos": int(len(vals)),
                 "taxa_na_total": round(tx_na_total, 4),
-                "taxa_nao_se_aplica": round(tx_na, 4),
-                "taxa_nao_sei": round(float(np.mean(m_ns)) if n_ret > 0 else 0.0, 4),
-                "taxa_branco": round(float(np.mean(m_br)) if n_ret > 0 else 0.0, 4),
-                "taxa_fora_escala": round(float(np.mean(m_fo)) if n_ret > 0 else 0.0, 4),
+                "origens_ausencia": listar_origens_ausencia(
+                    df_bruto_ret.loc[m_aus, col].tolist(),
+                    m_fora_ret.loc[m_aus, col].tolist(),
+                    n_ret,
+                    int(opcoes["n_min_lgpd"]),
+                ),
                 "mediana": round(float(np.median(vals)), 3) if len(vals) > 0 else None,
                 "media_referencia": round(float(np.mean(vals)), 3) if len(vals) > 0 else None,
                 "iiq": round(float(q75 - q25), 3) if len(vals) > 0 else None,
@@ -1819,7 +1847,6 @@ def executar_fase1_diagnostico(payload_json, faixa_progresso=None):
             }
 
             # NA único: conta qualquer NA (branco, texto, "não se aplica", "não sei", fora da escala)
-            m_aus = np.isnan(arr)
             if int(np.sum(m_aus)) >= 5 and len(vals) >= 5:
                 for col_d in cols_demo:
                     m_cat, _ = filtrar_categorias_pequenas(df_demo_ret[col_d], 5)
@@ -2217,7 +2244,7 @@ def executar_fase2_agrupamentos(payload_json):
 
     resultado_final = {
         "meta": {
-            "versao_motor": "4.2.1",
+            "versao_motor": "4.2.2",
             "n_bruto": ESTADO_SESSAO["n_bruto"],
             "n_valido_analise": n_analise,
             "escala": info_escala,

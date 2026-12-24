@@ -14,6 +14,7 @@ import {
   PolarRadiusAxis,
   Radar,
 } from 'recharts';
+import OrigensAusencia from './OrigensAusencia';
 import { traduzirRegra, traduzirTextoMotor } from './textosMotor';
 
 /**
@@ -25,6 +26,14 @@ import { traduzirRegra, traduzirTextoMotor } from './textosMotor';
  * O componente é montado só durante a geração: fica fora da área visível da tela, abre a janela de
  * impressão do navegador ("Salvar como PDF") e avisa o fim por `onConcluir`.
  */
+
+// Endereço público do ClimaLens, ex.: 'www.exemplo.com.br'. Vazio, a linha do link não aparece no PDF.
+const ENDERECO_SISTEMA = '';
+// Imagens da pasta public/, as mesmas do menu lateral
+const LOGO = `${import.meta.env.BASE_URL}logo.png`;
+const LOGO_UFT = `${import.meta.env.BASE_URL}uft.png`;
+const LOGO_PROFIAP = `${import.meta.env.BASE_URL}profiap.png`;
+const REPOSITORIO_CODIGO = 'https://github.com/jbernardinoneto/climalens';
 
 const LARGURA = 700; // largura útil do A4 (210 mm menos margens), em pixels
 const MAX_COLUNAS = 6; // colunas de valores por tabela; acima disso, a tabela é dividida
@@ -334,6 +343,48 @@ function NoArvore({ no, nivel = 0 }) {
       <NoArvore no={no.esquerda} nivel={nivel + 1} />
       <NoArvore no={no.direita} nivel={nivel + 1} />
     </>
+  );
+}
+
+/** Identificação do sistema no alto da primeira página: logos, créditos e endereço. */
+function CabecalhoSistema({ cabecalhoRef }) {
+  const { t } = useTranslation();
+  const endereco = ENDERECO_SISTEMA.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');
+  return (
+    <div
+      ref={cabecalhoRef}
+      className="bloco flex items-center gap-4 pb-3 border-b border-gray-300"
+    >
+      <img
+        src={LOGO}
+        alt={t('layout.brandNameAlt')}
+        className="h-20 w-auto max-w-[160px] object-contain shrink-0"
+      />
+      <div className="flex-1 min-w-0 text-[10px] leading-snug text-gray-600 space-y-1">
+        <p>
+          {t('layout.creditsPrefix', { year: new Date().getFullYear() })}{' '}
+          <a href={REPOSITORIO_CODIGO} className="text-blue-700 underline">
+            {t('layout.openSourceLicense')}
+          </a>
+          . {t('layout.author')}
+        </p>
+        {endereco && (
+          <p>
+            <a href={`https://${endereco}`} className="font-semibold text-blue-700 underline">
+              {endereco}
+            </a>
+          </p>
+        )}
+      </div>
+      <div className="flex items-center gap-3 shrink-0">
+        <a href="http://www.uft.edu.br/">
+          <img src={LOGO_UFT} alt={t('layout.uftAlt')} width="24" />
+        </a>
+        <a href="https://profiap.org.br/">
+          <img src={LOGO_PROFIAP} alt={t('layout.profiapAlt')} width="40" />
+        </a>
+      </div>
+    </div>
   );
 }
 
@@ -1069,6 +1120,7 @@ function SecaoAuditoria({ resultados }) {
   const retirados = resultados.meta?.itens_excluidos_agrupamento || [];
   const ausencias = auditoria.ausencias_associadas_demografia || [];
   const sigilo = auditoria.exclusoes_sigilo;
+  const nMin = resultados.triangulacao_homologacao?.criterios_aplicados?.n_min_lgpd ?? 10;
   const exclusoes = Object.entries(auditoria.exclusoes_por_categoria || {}).flatMap(
     ([variavel, cats]) => Object.entries(cats || {}).map(([cat, info]) => [variavel, cat, info]),
   );
@@ -1076,7 +1128,9 @@ function SecaoAuditoria({ resultados }) {
   return (
     <Secao titulo={t('pdfReport.sections.audit')}>
       <Subtitulo>{t('pdfReport.coverageTitle')}</Subtitulo>
-      <Nota>{t('pdfReport.coverageHelp')}</Nota>
+      <Nota>
+        {t('pdfReport.coverageHelp')} {t('common.naOriginHelp', { min: nMin })}
+      </Nota>
       <Tabela
         legenda={t('common.coverageCaption')}
         colunas={[
@@ -1085,10 +1139,7 @@ function SecaoAuditoria({ resultados }) {
           { titulo: t('common.valid'), alinhar: 'right' },
           { titulo: t('common.median'), alinhar: 'right' },
           { titulo: t('common.naTotal'), alinhar: 'right' },
-          { titulo: t('common.naNotApplicable'), alinhar: 'right' },
-          { titulo: t('common.naDontKnow'), alinhar: 'right' },
-          { titulo: t('common.naBlank'), alinhar: 'right' },
-          { titulo: t('common.naOutOfScale'), alinhar: 'right' },
+          { titulo: t('common.naOrigin'), largura: '28%' },
           { titulo: t('pdfReport.grouping'), alinhar: 'center' },
         ]}
         linhas={Object.entries(auditoria.itens || {}).map(([item, st]) => [
@@ -1097,10 +1148,7 @@ function SecaoAuditoria({ resultados }) {
           st.n_validos,
           ouTraco(st.mediana),
           st.taxa_na_total !== undefined ? formatarPct(st.taxa_na_total) : '—',
-          formatarPct(st.taxa_nao_se_aplica),
-          formatarPct(st.taxa_nao_sei),
-          formatarPct(st.taxa_branco),
-          formatarPct(st.taxa_fora_escala),
+          <OrigensAusencia origens={st.origens_ausencia} />,
           retirados.includes(item)
             ? t('common.statusRemoved')
             : st.usado_na_rodada === false
@@ -1183,6 +1231,7 @@ function SecaoAuditoria({ resultados }) {
 export default function RelatorioResultadosPdf({ repositorio, cores, corInstituicao, onConcluir }) {
   const { t, i18n } = useTranslation();
   const concluirRef = useRef(onConcluir);
+  const cabecalhoRef = useRef(null);
   useEffect(() => {
     concluirRef.current = onConcluir;
   }, [onConcluir]);
@@ -1196,8 +1245,13 @@ export default function RelatorioResultadosPdf({ repositorio, cores, corInstitui
     };
     window.addEventListener('afterprint', encerrar);
 
-    // Pequena espera para os gráficos terminarem de se desenhar
-    const espera = setTimeout(() => {
+    // Pequena espera para os gráficos terminarem de se desenhar e as logos carregarem.
+    // Se alguma logo falhar, o PDF é gerado sem a imagem.
+    let cancelado = false;
+    const espera = setTimeout(async () => {
+      const logos = [...(cabecalhoRef.current?.querySelectorAll('img') || [])];
+      await Promise.all(logos.map((img) => img.decode().catch(() => {})));
+      if (cancelado) return;
       document.title = t('pdfReport.fileName', {
         name: repositorio.nome.trim().replace(/[\s\\/:*?"<>|]+/g, '_'),
       });
@@ -1205,6 +1259,7 @@ export default function RelatorioResultadosPdf({ repositorio, cores, corInstitui
     }, 500);
 
     return () => {
+      cancelado = true;
       clearTimeout(espera);
       window.removeEventListener('afterprint', encerrar);
       document.title = tituloOriginal;
@@ -1223,7 +1278,8 @@ export default function RelatorioResultadosPdf({ repositorio, cores, corInstitui
     <div id="relatorio-pdf" lang={i18n.language} className="font-sans text-gray-900 space-y-6">
       <style>{CSS_RELATORIO}</style>
       <header>
-        <h1 className="text-2xl font-bold text-gray-900">{repositorio.nome}</h1>
+        <CabecalhoSistema cabecalhoRef={cabecalhoRef} />
+        <h1 className="mt-4 text-2xl font-bold text-gray-900">{repositorio.nome}</h1>
         <p className="text-xs text-gray-600 mt-1">
           {t('pdfReport.summaryLine', {
             n: resultados.meta?.n_valido_analise,

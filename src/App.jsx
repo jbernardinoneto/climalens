@@ -6,13 +6,14 @@ import Limpeza from './pages/Limpeza';
 import Categorizacao from './pages/Categorizacao';
 import Processamento from './pages/Processamento';
 import Resultados from './pages/Resultados';
+import Inicio from './pages/Inicio';
 
 function App() {
   return (
     <HashRouter>
       <Routes>
         <Route path="/" element={<Layout />}>
-          <Route index element={<Home />} />
+          <Route index element={<Inicio />} />
           <Route path="dados" element={<Dados />} />
           <Route path="limpeza" element={<Limpeza />} />
           <Route path="categorizacao" element={<Categorizacao />} />

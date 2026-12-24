@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
+import OrigensAusencia from './OrigensAusencia';
 import RelatorioResultadosPdf from './RelatorioResultadosPdf';
 import { traduzirRegra, traduzirTextoMotor } from './textosMotor';
 import {
@@ -2290,7 +2291,8 @@ export default function Resultados() {
                 {t('resultsPage.audit.coverageTitle')}
               </h2>
               <p className="text-[11px] text-gray-500 mt-0.5">
-                {t('resultsPage.audit.coverageHelp')}
+                {t('resultsPage.audit.coverageHelp')}{' '}
+                {t('common.naOriginHelp', { min: txtNMin })}
               </p>
             </div>
             <table className="w-full text-xs text-left">
@@ -2312,17 +2314,8 @@ export default function Resultados() {
                   <th scope="col" className="px-3 py-3 text-right">
                     {t('common.naTotal')}
                   </th>
-                  <th scope="col" className="px-3 py-3 text-right">
-                    {t('common.naNotApplicable')}
-                  </th>
-                  <th scope="col" className="px-3 py-3 text-right">
-                    {t('common.naDontKnow')}
-                  </th>
-                  <th scope="col" className="px-3 py-3 text-right">
-                    {t('common.naBlank')}
-                  </th>
-                  <th scope="col" className="px-3 py-3 text-right">
-                    {t('common.naOutOfScale')}
+                  <th scope="col" className="px-3 py-3 min-w-[18rem]">
+                    {t('common.naOrigin')}
                   </th>
                   <th scope="col" className="px-4 py-3 text-center">
                     {t('resultsPage.audit.inGrouping')}
@@ -2354,17 +2347,8 @@ export default function Resultados() {
                         <td className="px-3 py-2.5 text-right font-semibold text-sky-900">
                           {st.taxa_na_total !== undefined ? pct(st.taxa_na_total) : '—'}
                         </td>
-                        <td className="px-3 py-2.5 text-right text-gray-500">
-                          {pct(st.taxa_nao_se_aplica)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right text-gray-500">
-                          {pct(st.taxa_nao_sei)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right text-gray-500">
-                          {pct(st.taxa_branco)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right text-gray-500">
-                          {pct(st.taxa_fora_escala)}
+                        <td className="px-3 py-2.5 text-gray-600">
+                          <OrigensAusencia origens={st.origens_ausencia} />
                         </td>
                         <td className="px-4 py-2.5 text-center">
                           <span
