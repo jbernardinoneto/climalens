@@ -139,10 +139,7 @@ export default function Dados() {
 
         setFeedback({
           type: 'success',
-          message: t('dataPage.restoreBackupSuccessAlert', {
-            defaultValue:
-              'Backup completo restaurado com sucesso (limpeza, categorização e resultados incluídos).',
-          }),
+          message: t('dataPage.restoreBackupSuccessAlert'),
         });
       } else {
         // Fluxo padrão para planilhas comuns
@@ -154,9 +151,7 @@ export default function Dados() {
 
         setFeedback({
           type: 'success',
-          message: t('dataPage.saveSuccessAlert', {
-            defaultValue: 'Repositório salvo com sucesso.',
-          }),
+          message: t('dataPage.saveSuccessAlert'),
         });
       }
 
@@ -174,17 +169,12 @@ export default function Dados() {
   };
 
   const deletarDataset = async (id, nome) => {
-    const confirmMessage = t('dataPage.confirmDeleteWithName', {
-      name: nome,
-      defaultValue: t('dataPage.confirmDelete'),
-    });
+    const confirmMessage = t('dataPage.confirmDeleteWithName', { name: nome });
     if (window.confirm(confirmMessage)) {
       await db.datasets.delete(id);
       setFeedback({
         type: 'success',
-        message: t('dataPage.deleteSuccessAlert', {
-          defaultValue: 'Repositório removido.',
-        }),
+        message: t('dataPage.deleteSuccessAlert'),
       });
     }
   };
@@ -285,12 +275,12 @@ export default function Dados() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {datasets.map((dataset) => {
                 const etapa = dataset.estadoProcessamento?.resultadosGerais
-                  ? t('dataPage.stageProcessed', { defaultValue: 'Processado' })
+                  ? t('dataPage.stageProcessed')
                   : Object.keys(dataset.estadoCategorizacao?.mapeamento || {}).length > 0
-                    ? t('dataPage.stageCategorized', { defaultValue: 'Categorizado' })
+                    ? t('dataPage.stageCategorized')
                     : dataset.estadoLimpeza
-                      ? t('dataPage.stageCleaned', { defaultValue: 'Limpeza feita' })
-                      : t('dataPage.stageLoaded', { defaultValue: 'Carregado' });
+                      ? t('dataPage.stageCleaned')
+                      : t('dataPage.stageLoaded');
                 const etapaAvancada = Boolean(
                   dataset.estadoProcessamento?.resultadosGerais ||
                     Object.keys(dataset.estadoCategorizacao?.mapeamento || {}).length > 0
@@ -324,9 +314,7 @@ export default function Dados() {
                             className="w-full font-bold text-gray-800 text-lg bg-transparent border-b-2 border-sky-500 outline-none focus:ring-0 px-0 py-0"
                           />
                           <p className="text-xs text-gray-500 mt-1">
-                            {t('dataPage.renameHint', {
-                              defaultValue: 'Enter para salvar, Esc para cancelar.',
-                            })}
+                            {t('dataPage.renameHint')}
                           </p>
                         </div>
                       ) : (
@@ -367,17 +355,17 @@ export default function Dados() {
                             setNovoNome(dataset.nome);
                           }}
                           title={t('dataPage.clickToRename')}
-                          aria-label={`${t('dataPage.clickToRename')}: ${dataset.nome}`}
+                          aria-label={t('dataPage.renameRepoWithName', { name: dataset.nome })}
                           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-sky-800 hover:bg-sky-900 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
                         >
                           <Pencil size={14} className="shrink-0" aria-hidden="true" />
-                          <span>{t('dataPage.renameButton', { defaultValue: 'Renomear' })}</span>
+                          <span>{t('dataPage.renameButton')}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => deletarDataset(dataset.id, dataset.nome)}
                           title={t('dataPage.deleteRepoTitle')}
-                          aria-label={`${t('dataPage.deleteRepoTitle')}: ${dataset.nome}`}
+                          aria-label={t('dataPage.deleteRepoWithName', { name: dataset.nome })}
                           className="inline-flex items-center p-1.5 text-red-700 border border-red-200 hover:bg-red-50 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-red-400 focus:ring-offset-1"
                         >
                           <Trash2 size={16} aria-hidden="true" />

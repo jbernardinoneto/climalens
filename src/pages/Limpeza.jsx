@@ -105,8 +105,8 @@ export default function Limpeza() {
                 setFeedback(null);
                 setDatasetAtivo(null);
               }}
-              aria-label={t('cleanPage.backButton', { defaultValue: 'Voltar' })}
-              title={t('cleanPage.backButton', { defaultValue: 'Voltar' })}
+              aria-label={t('cleanPage.backButton')}
+              title={t('cleanPage.backButton')}
               className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors shrink-0 focus:outline-none focus:ring-2 focus:ring-sky-400"
             >
               <ArrowLeft size={20} aria-hidden="true" />
@@ -115,10 +115,7 @@ export default function Limpeza() {
               <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
                 <Eraser className="text-sky-800 shrink-0" aria-hidden="true" />
                 <span className="truncate">
-                  {t('cleanPage.curationTitle', {
-                    name: datasetAtivo.nome,
-                    defaultValue: datasetAtivo.nome,
-                  })}
+                  {t('cleanPage.curationTitle', { name: datasetAtivo.nome })}
                 </span>
               </h1>
             </div>
@@ -163,9 +160,7 @@ export default function Limpeza() {
                   className="px-4 py-3 border-b border-r border-gray-200 bg-gray-100 w-16 text-center"
                 >
                   <span className="sr-only">
-                    {t('cleanPage.toggleRowColumnHeader', {
-                      defaultValue: 'Ativar ou desativar linha',
-                    })}
+                    {t('cleanPage.toggleRowColumnHeader')}
                   </span>
                   <CheckSquare size={16} className="inline text-gray-600" aria-hidden="true" />
                 </th>
@@ -182,15 +177,11 @@ export default function Limpeza() {
                           type="checkbox"
                           checked={colunaAtiva}
                           onChange={() => alternarColuna(col)}
-                          aria-label={`${col} — ${
+                          aria-label={
                             colunaAtiva
-                              ? t('cleanPage.columnEnabledLabel', {
-                                  defaultValue: 'Coluna habilitada',
-                                })
-                              : t('cleanPage.columnDisabledLabel', {
-                                  defaultValue: 'Coluna desabilitada',
-                                })
-                          }`}
+                              ? t('cleanPage.columnEnabledLabel', { name: col })
+                              : t('cleanPage.columnDisabledLabel', { name: col })
+                          }
                           className="w-4 h-4 accent-sky-800 text-sky-800 rounded border-gray-300 focus:ring-2 focus:ring-sky-800 cursor-pointer"
                         />
                         <span className={!colunaAtiva ? 'line-through text-gray-500' : ''}>
@@ -218,10 +209,7 @@ export default function Limpeza() {
                         type="checkbox"
                         checked={linhaAtiva}
                         onChange={() => alternarLinha(index)}
-                        aria-label={`${t('cleanPage.rowCheckboxLabel', {
-                          number: index + 1,
-                          defaultValue: 'Linha {{number}}',
-                        })}`}
+                        aria-label={t('cleanPage.rowCheckboxLabel', { number: index + 1 })}
                         className="w-4 h-4 accent-sky-800 text-sky-800 rounded border-gray-300 focus:ring-2 focus:ring-sky-800 cursor-pointer"
                       />
                     </td>
@@ -269,12 +257,7 @@ export default function Limpeza() {
               const totalLinhas = dataset.dados.length;
               const totalColunas = Object.keys(dataset.dados[0] || {}).length;
               const jaRevisado = Boolean(dataset.estadoLimpeza);
-              const rotuloAbrirTabela = t('cleanPage.openTableWithName', {
-                name: dataset.nome,
-                defaultValue: `${t('cleanPage.openTable', {
-                  defaultValue: 'Abrir tabela',
-                })}: ${dataset.nome}`,
-              });
+              const rotuloAbrirTabela = t('cleanPage.openTableWithName', { name: dataset.nome });
 
               return (
                 <div
@@ -303,7 +286,7 @@ export default function Limpeza() {
                           aria-hidden="true"
                         />
                         <span className="truncate">
-                          {t('cleanPage.curatedBadge', { defaultValue: 'Curadoria salva' })}
+                          {t('cleanPage.curatedBadge')}
                         </span>
                       </span>
                     ) : (
@@ -314,7 +297,7 @@ export default function Limpeza() {
                           aria-hidden="true"
                         />
                         <span className="truncate">
-                          {t('cleanPage.originalBadge', { defaultValue: 'Base original' })}
+                          {t('cleanPage.originalBadge')}
                         </span>
                       </span>
                     )}
@@ -324,7 +307,7 @@ export default function Limpeza() {
                       onClick={() => abrirDataset(dataset)}
                       aria-label={rotuloAbrirTabela}
                       title={rotuloAbrirTabela}
-                      className="inline-flex items-center gap-1.5 max-w-full px-3.5 py-1.5 bg-sky-800 hover:bg-sky-900 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
+                      className="flex w-full items-center gap-1.5 px-3.5 py-1.5 bg-sky-800 hover:bg-sky-900 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
                     >
                       <Eraser size={14} className="shrink-0" aria-hidden="true" />
                       <span className="truncate">{rotuloAbrirTabela}</span>

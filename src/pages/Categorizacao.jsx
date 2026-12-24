@@ -17,23 +17,23 @@ import {
 } from 'lucide-react';
 
 const DIMENSOES_PADRAO = [
-  "Comunicação",
-  "Estilo de chefia",
-  "Relacionamento Interpessoal",
-  "Desempenho e Qualidade",
-  "Ambiente e Condições de Trabalho",
-  "Imagem do Tribunal",
-  "Sentido de Realização",
-  "Política de Gestão de Pessoas e Benefícios",
-  "Carreira",
-  "Qualidade de Vida e Saúde",
+  'Comunicação',
+  'Estilo de chefia',
+  'Relacionamento Interpessoal',
+  'Desempenho e Qualidade',
+  'Ambiente e Condições de Trabalho',
+  'Imagem do Tribunal',
+  'Sentido de Realização',
+  'Política de Gestão de Pessoas e Benefícios',
+  'Carreira',
+  'Qualidade de Vida e Saúde',
 ];
 
 const ATALHOS_ESCALA = [
-  { label: '1 a 5 (Likert 5 pts)', min: 1, max: 5, corteFavoravel: 4 },
-  { label: '1 a 6 (Sem neutro)', min: 1, max: 6, corteFavoravel: 4 },
-  { label: '1 a 7 (Likert 7 pts)', min: 1, max: 7, corteFavoravel: 5 },
-  { label: '0 a 10 (11 pts)', min: 0, max: 10, corteFavoravel: 7 },
+  { labelKey: 'categorizationPage.scalePresets.oneToFive', min: 1, max: 5, corteFavoravel: 4 },
+  { labelKey: 'categorizationPage.scalePresets.oneToSix', min: 1, max: 6, corteFavoravel: 4 },
+  { labelKey: 'categorizationPage.scalePresets.oneToSeven', min: 1, max: 7, corteFavoravel: 5 },
+  { labelKey: 'categorizationPage.scalePresets.zeroToTen', min: 0, max: 10, corteFavoravel: 7 },
 ];
 
 // Worker 4.1.6: a escala é obrigatória (sem detecção automática) e todo texto não
@@ -48,18 +48,18 @@ const ESCALA_UI_PADRAO = {
 };
 
 // Escala válida: mínimo e máximo inteiros, máximo maior que o mínimo e corte favorável na faixa.
-const validarEscalaUI = (ui) => {
+const validarEscalaUI = (ui, t) => {
   const min = Number(ui?.min);
   const max = Number(ui?.max);
   if (ui?.min === '' || ui?.max === '' || !Number.isInteger(min) || !Number.isInteger(max)) {
-    return 'Informe a menor e a maior nota da escala (números inteiros).';
+    return t('categorizationPage.scaleErrorRequired');
   }
-  if (max <= min) return 'A maior nota deve ser maior que a menor nota.';
-  if (max - min > 50) return 'A escala não pode ter mais de 51 opções.';
+  if (max <= min) return t('categorizationPage.scaleErrorMaxLower');
+  if (max - min > 50) return t('categorizationPage.scaleErrorTooManyOptions');
   if (ui?.corteFavoravel !== '' && ui?.corteFavoravel !== undefined) {
     const fav = Number(ui.corteFavoravel);
     if (!Number.isInteger(fav) || fav < min || fav > max) {
-      return 'A nota mínima favorável deve ser um inteiro dentro da escala.';
+      return t('categorizationPage.scaleErrorFavorable');
     }
   }
   return null;
@@ -298,7 +298,7 @@ export default function Categorizacao() {
     const cortePadrao = Math.floor((minNum + maxNum) / 2) + 1;
     const corteNum = Math.min(
       maxNum,
-      Math.max(minNum, parseInteiroSeguro(uiState.corteFavoravel, cortePadrao))
+      Math.max(minNum, parseInteiroSeguro(uiState.corteFavoravel, cortePadrao)),
     );
 
     const opcoes = [];
@@ -320,11 +320,11 @@ export default function Categorizacao() {
   const salvarMapeamento = async () => {
     if (!datasetAtivo) return;
 
-    const erroEscala = validarEscalaUI(escalaUI);
+    const erroEscala = validarEscalaUI(escalaUI, t);
     if (erroEscala) {
       setFeedback({
         type: 'error',
-        message: `Defina a escala do questionário antes de salvar. ${erroEscala}`,
+        message: t('categorizationPage.scaleErrorOnSave', { error: erroEscala }),
       });
       setModalEscalaAberto(true);
       return;
@@ -356,9 +356,7 @@ export default function Categorizacao() {
     setMapeamento(mapeamentoLimpo);
     setFeedback({
       type: 'success',
-      message: t('categorizationPage.saveSuccessAlert', {
-        defaultValue: 'Categorização e configurações de escala salvas com sucesso.',
-      }),
+      message: t('categorizationPage.saveSuccessAlert'),
     });
   };
 
@@ -383,7 +381,7 @@ export default function Categorizacao() {
 
     if (vazios > 0) {
       listaOrdenada.push({
-        valor: 'Prefiro não informar / Em branco',
+        valor: t('categorizationPage.blankAnswersCategory'),
         contagem: vazios,
         somenteLeitura: true,
       });
@@ -421,14 +419,7 @@ export default function Categorizacao() {
   };
 
   const removerDimensao = (dimParaRemover) => {
-    if (
-      window.confirm(
-        t('categorizationPage.confirmDeleteDimension', {
-          name: dimParaRemover,
-          defaultValue: `Deseja remover a dimensão "${dimParaRemover}"?`,
-        })
-      )
-    ) {
+    if (window.confirm(t('categorizationPage.confirmDeleteDimension', { name: dimParaRemover }))) {
       setDimensoes(dimensoes.filter((d) => d !== dimParaRemover));
       setMapeamento((prev) => {
         const novoMap = { ...prev };
@@ -478,15 +469,14 @@ export default function Categorizacao() {
       <div className="space-y-8">
         <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
           <Tags className="text-sky-800" aria-hidden="true" />
-          <span>{t('categorizationPage.pageTitle', { defaultValue: 'Categorização' })}</span>
+          <span>{t('categorizationPage.pageTitle')}</span>
         </h1>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" aria-live="polite">
           {datasets?.map((dataset) => {
-            const mapaSalvo =
-              dataset.estadoCategorizacao?.mapeamento || dataset.mapeamento || {};
+            const mapaSalvo = dataset.estadoCategorizacao?.mapeamento || dataset.mapeamento || {};
             const colunasAssociadas = Object.values(mapaSalvo).filter(
-              (m) => m?.tipo === 'demo' || (m?.tipo === 'dim' && m?.valor)
+              (m) => m?.tipo === 'demo' || (m?.tipo === 'dim' && m?.valor),
             ).length;
             const jaCategorizado = colunasAssociadas > 0;
 
@@ -500,9 +490,7 @@ export default function Categorizacao() {
                     {dataset.nome}
                   </h2>
                   <p className="text-sm text-gray-500 mt-1">
-                    {t('categorizationPage.cardSubtitle', {
-                      defaultValue: 'Associe variáveis demográficas, dimensões e escala.',
-                    })}
+                    {t('categorizationPage.cardSubtitle')}
                   </p>
                 </div>
 
@@ -511,18 +499,17 @@ export default function Categorizacao() {
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-800 min-w-0">
                       <CheckCircle size={14} className="shrink-0 text-sky-700" aria-hidden="true" />
                       <span className="truncate">
-                        {t('categorizationPage.associatedBadge', {
-                          count: colunasAssociadas,
-                          defaultValue: `${colunasAssociadas} colunas mapeadas`,
-                        })}
+                        {t('categorizationPage.associatedBadge', { count: colunasAssociadas })}
                       </span>
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 text-xs text-gray-500 min-w-0">
-                      <AlertCircle size={14} className="shrink-0 text-gray-400" aria-hidden="true" />
-                      <span className="truncate">
-                        {t('categorizationPage.pendingBadge', { defaultValue: 'Pendente' })}
-                      </span>
+                      <AlertCircle
+                        size={14}
+                        className="shrink-0 text-gray-400"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{t('categorizationPage.pendingBadge')}</span>
                     </span>
                   )}
 
@@ -532,18 +519,12 @@ export default function Categorizacao() {
                       setFeedback(null);
                       setDatasetAtivo(dataset);
                     }}
-                    aria-label={t('categorizationPage.associateTitle', {
-                      name: dataset.nome,
-                      defaultValue: `Categorizar ${dataset.nome}`,
-                    })}
-                    className="inline-flex items-center gap-1.5 max-w-full px-3.5 py-1.5 bg-sky-800 hover:bg-sky-900 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
+                    aria-label={t('categorizationPage.associateTitle', { name: dataset.nome })}
+                    className="flex w-full items-center gap-1.5 px-3.5 py-1.5 bg-sky-800 hover:bg-sky-900 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
                   >
                     <Settings2 size={14} className="shrink-0" aria-hidden="true" />
                     <span className="truncate">
-                      {t('categorizationPage.associateTitle', {
-                        name: dataset.nome,
-                        defaultValue: `Categorizar ${dataset.nome}`,
-                      })}
+                      {t('categorizationPage.associateTitle', { name: dataset.nome })}
                     </span>
                   </button>
                 </div>
@@ -566,25 +547,26 @@ export default function Categorizacao() {
               setFeedback(null);
               setDatasetAtivo(null);
             }}
-            aria-label={t('cleanPage.backButton', { defaultValue: 'Voltar' })}
+            aria-label={t('cleanPage.backButton')}
             className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
           >
             <ArrowLeft size={20} aria-hidden="true" />
           </button>
           <div>
             <h1 className="text-2xl font-bold text-gray-800">
-              {t('categorizationPage.associateTitle', {
-                name: datasetAtivo.nome,
-                defaultValue: datasetAtivo.nome,
-              })}
+              {t('categorizationPage.associateTitle', { name: datasetAtivo.nome })}
             </h1>
             <p className="text-xs text-gray-500 mt-0.5">
-              {estatisticasMapeamento.nDemo} demográficas • {estatisticasMapeamento.nDim} afirmativas em{' '}
-              {estatisticasMapeamento.nDimensoesAtivas} dimensões
-              {estatisticasMapeamento.nInvertidas > 0
-                ? ` (${estatisticasMapeamento.nInvertidas} invertidas)`
-                : ''}{' '}
-              • {estatisticasMapeamento.nIgnoradas} ignoradas
+              {t('categorizationPage.mappingSummary', {
+                demographics: estatisticasMapeamento.nDemo,
+                statements: estatisticasMapeamento.nDim,
+                dimensions: estatisticasMapeamento.nDimensoesAtivas,
+                inverted:
+                  estatisticasMapeamento.nInvertidas > 0
+                    ? ` ${t('categorizationPage.mappingSummaryInverted', { count: estatisticasMapeamento.nInvertidas })}`
+                    : '',
+                ignored: estatisticasMapeamento.nIgnoradas,
+              })}
             </p>
           </div>
         </div>
@@ -597,9 +579,9 @@ export default function Categorizacao() {
           >
             <Sliders size={18} aria-hidden="true" />
             <span>
-              {validarEscalaUI(escalaUI)
-                ? 'Escala (definir)'
-                : `Escala (${escalaUI.min}–${escalaUI.max})`}
+              {validarEscalaUI(escalaUI, t)
+                ? t('categorizationPage.scaleButtonUndefined')
+                : t('categorizationPage.scaleButton', { min: escalaUI.min, max: escalaUI.max })}
             </span>
           </button>
 
@@ -609,9 +591,7 @@ export default function Categorizacao() {
             className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-sky-400"
           >
             <Tags size={18} aria-hidden="true" />
-            <span>
-              {t('categorizationPage.dimensionsButton', { defaultValue: 'Dimensões' })}
-            </span>
+            <span>{t('categorizationPage.dimensionsButton')}</span>
           </button>
 
           <button
@@ -620,9 +600,7 @@ export default function Categorizacao() {
             className="flex items-center gap-2 px-6 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-sky-900 transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-sky-400"
           >
             <Save size={18} aria-hidden="true" />
-            <span>
-              {t('categorizationPage.saveMappingButton', { defaultValue: 'Salvar Categorização' })}
-            </span>
+            <span>{t('categorizationPage.saveMappingButton')}</span>
           </button>
         </div>
       </div>
@@ -644,27 +622,18 @@ export default function Categorizacao() {
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <caption className="sr-only">
-            {t('categorizationPage.associateTitle', {
-              name: datasetAtivo.nome,
-              defaultValue: `Mapeamento de ${datasetAtivo.nome}`,
-            })}
+            {t('categorizationPage.associateTitle', { name: datasetAtivo.nome })}
           </caption>
           <thead>
             <tr className="bg-gray-50 border-b border-gray-200">
               <th scope="col" className="p-4 font-semibold text-gray-700">
-                {t('categorizationPage.originalColumnHeader', {
-                  defaultValue: 'Coluna da Planilha',
-                })}
+                {t('categorizationPage.originalColumnHeader')}
               </th>
               <th scope="col" className="p-4 font-semibold text-gray-700 w-80">
-                {t('categorizationPage.classificationHeader', {
-                  defaultValue: 'Classificação',
-                })}
+                {t('categorizationPage.classificationHeader')}
               </th>
               <th scope="col" className="p-4 font-semibold text-gray-700 w-56 text-center">
-                {t('categorizationPage.advancedActionsHeader', {
-                  defaultValue: 'Ações Avançadas',
-                })}
+                {t('categorizationPage.advancedActionsHeader')}
               </th>
             </tr>
           </thead>
@@ -688,10 +657,7 @@ export default function Categorizacao() {
 
                   <td className="p-4">
                     <label htmlFor={selectId} className="sr-only">
-                      {t('categorizationPage.classificationHeader', {
-                        defaultValue: 'Classificação',
-                      })}
-                      : {coluna}
+                      {t('categorizationPage.classificationFor', { column: coluna })}
                     </label>
                     <select
                       id={selectId}
@@ -712,21 +678,9 @@ export default function Categorizacao() {
                             : 'bg-gray-50 border-gray-200 text-gray-600'
                       }`}
                     >
-                      <option value="">
-                        {t('categorizationPage.ignoreColumnOption', {
-                          defaultValue: '— Ignorar / Não utilizar na análise —',
-                        })}
-                      </option>
-                      <option value="demo">
-                        {t('categorizationPage.demographicOption', {
-                          defaultValue: 'Variável Demográfica / Funcional',
-                        })}
-                      </option>
-                      <optgroup
-                        label={t('categorizationPage.climateDimensionsGroup', {
-                          defaultValue: 'Dimensões do Clima Organizacional',
-                        })}
-                      >
+                      <option value="">{t('categorizationPage.ignoreColumnOption')}</option>
+                      <option value="demo">{t('categorizationPage.demographicOption')}</option>
+                      <optgroup label={t('categorizationPage.climateDimensionsGroup')}>
                         {dimensoes.map((dim) => (
                           <option key={dim} value={`dim-${dim}`}>
                             {dim}
@@ -741,26 +695,18 @@ export default function Categorizacao() {
                       <button
                         type="button"
                         onClick={() => abrirModalAgrupamento(coluna)}
-                        aria-label={`${
+                        aria-label={
                           qtdRegrasDemo > 0
-                            ? t('categorizationPage.editRulesButton', {
-                                defaultValue: 'Editar regras',
-                              })
-                            : t('categorizationPage.groupButton', {
-                                defaultValue: 'Agrupar respostas',
-                              })
-                        }: ${coluna}`}
+                            ? t('categorizationPage.editRulesFor', { column: coluna })
+                            : t('categorizationPage.groupFor', { column: coluna })
+                        }
                         className="flex items-center justify-center gap-2 px-3 py-1.5 w-full bg-sky-100 hover:bg-sky-200 text-sky-900 rounded-lg text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
                       >
                         <Settings2 size={16} aria-hidden="true" />
                         <span>
                           {qtdRegrasDemo > 0
-                            ? `${t('categorizationPage.editRulesButton', {
-                                defaultValue: 'Regras',
-                              })} (${qtdRegrasDemo})`
-                            : t('categorizationPage.groupButton', {
-                                defaultValue: 'Agrupar respostas',
-                              })}
+                            ? t('categorizationPage.editRulesCount', { count: qtdRegrasDemo })
+                            : t('categorizationPage.groupButton')}
                         </span>
                       </button>
                     )}
@@ -770,10 +716,7 @@ export default function Categorizacao() {
                         type="button"
                         aria-pressed={isInvertida}
                         onClick={() => alternarInversaoItem(coluna)}
-                        title={t('categorizationPage.invertItemHint', {
-                          defaultValue:
-                            'Marque caso a afirmativa tenha sentido negativo (ex.: sobrecarga, conflito) para inverter a pontuação na escala.',
-                        })}
+                        title={t('categorizationPage.invertItemHint')}
                         className={`flex items-center justify-center gap-2 px-3 py-1.5 w-full rounded-lg text-sm font-medium border transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 ${
                           isInvertida
                             ? 'bg-sky-800 border-sky-800 text-white hover:bg-sky-900'
@@ -783,12 +726,8 @@ export default function Categorizacao() {
                         <RotateCcw size={15} aria-hidden="true" />
                         <span>
                           {isInvertida
-                            ? t('categorizationPage.invertedItemActive', {
-                                defaultValue: 'Item Invertido',
-                              })
-                            : t('categorizationPage.normalDirectionItem', {
-                                defaultValue: 'Sentido Direto',
-                              })}
+                            ? t('categorizationPage.invertedItemActive')
+                            : t('categorizationPage.normalDirectionItem')}
                         </span>
                       </button>
                     )}
@@ -815,16 +754,12 @@ export default function Categorizacao() {
                 className="text-lg font-bold text-sky-800 flex items-center gap-2"
               >
                 <Tags size={20} className="text-sky-800" aria-hidden="true" />
-                <span>
-                  {t('categorizationPage.manageDimensionsTitle', {
-                    defaultValue: 'Gerenciar Dimensões',
-                  })}
-                </span>
+                <span>{t('categorizationPage.manageDimensionsTitle')}</span>
               </h2>
               <button
                 type="button"
                 onClick={() => setModalDimensoesAberto(false)}
-                aria-label={t('categorizationPage.doneButton', { defaultValue: 'Concluir' })}
+                aria-label={t('categorizationPage.doneButton')}
                 className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-200 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
               >
                 <X size={20} aria-hidden="true" />
@@ -834,16 +769,12 @@ export default function Categorizacao() {
             <div className="p-5 overflow-y-auto flex-1 bg-white">
               <div className="flex gap-2 mb-6">
                 <label htmlFor="new-dimension-input" className="sr-only">
-                  {t('categorizationPage.newDimensionPlaceholder', {
-                    defaultValue: 'Nova dimensão',
-                  })}
+                  {t('categorizationPage.newDimensionPlaceholder')}
                 </label>
                 <input
                   id="new-dimension-input"
                   type="text"
-                  placeholder={t('categorizationPage.newDimensionPlaceholder', {
-                    defaultValue: 'Nome da nova dimensão...',
-                  })}
+                  placeholder={t('categorizationPage.newDimensionPlaceholder')}
                   value={novaDimensao}
                   onChange={(e) => setNovaDimensao(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && adicionarDimensao()}
@@ -856,15 +787,13 @@ export default function Categorizacao() {
                   className="px-4 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-sky-900 disabled:opacity-50 transition-colors flex items-center gap-1 focus:outline-none focus:ring-2 focus:ring-sky-400"
                 >
                   <Plus size={18} aria-hidden="true" />
-                  <span>{t('categorizationPage.addButton', { defaultValue: 'Adicionar' })}</span>
+                  <span>{t('categorizationPage.addButton')}</span>
                 </button>
               </div>
 
               <div className="space-y-2">
                 <p className="text-xs font-semibold text-gray-600 uppercase tracking-wider mb-2">
-                  {t('categorizationPage.availableDimensionsLabel', {
-                    defaultValue: 'Dimensões Disponíveis',
-                  })}
+                  {t('categorizationPage.availableDimensionsLabel')}
                 </p>
                 {dimensoes.map((dim) => (
                   <div
@@ -876,12 +805,8 @@ export default function Categorizacao() {
                       type="button"
                       onClick={() => removerDimensao(dim)}
                       className="p-1.5 text-gray-500 hover:text-sky-900 hover:bg-sky-100 rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
-                      title={t('categorizationPage.deleteDimensionTitle', {
-                        defaultValue: 'Remover dimensão',
-                      })}
-                      aria-label={`${t('categorizationPage.deleteDimensionTitle', {
-                        defaultValue: 'Remover dimensão',
-                      })}: ${dim}`}
+                      title={t('categorizationPage.deleteDimensionTitle')}
+                      aria-label={t('categorizationPage.deleteDimensionWithName', { name: dim })}
                     >
                       <Trash2 size={16} aria-hidden="true" />
                     </button>
@@ -905,21 +830,16 @@ export default function Categorizacao() {
             <div className="p-5 border-b border-gray-200 flex justify-between items-center bg-gray-50">
               <div>
                 <h2 id="group-answers-title" className="text-lg font-bold text-gray-800">
-                  {t('categorizationPage.groupAnswersTitle', {
-                    defaultValue: 'Agrupar Categorias Demográficas',
-                  })}
+                  {t('categorizationPage.groupAnswersTitle')}
                 </h2>
                 <p className="text-sm text-gray-500">
-                  {t('categorizationPage.variableLabel', {
-                    column: colunaEmEdicao,
-                    defaultValue: `Variável: ${colunaEmEdicao}`,
-                  })}
+                  {t('categorizationPage.variableLabel', { column: colunaEmEdicao })}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setModalAberto(false)}
-                aria-label={t('categorizationPage.doneButton', { defaultValue: 'Concluir' })}
+                aria-label={t('categorizationPage.doneButton')}
                 className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-200 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
               >
                 <X size={20} aria-hidden="true" />
@@ -929,24 +849,17 @@ export default function Categorizacao() {
             <div className="p-5 overflow-y-auto flex-1 space-y-5">
               <div className="flex items-start gap-3 p-3 bg-sky-100 text-sky-900 rounded-lg text-sm">
                 <AlertCircle size={20} className="shrink-0 mt-0.5" aria-hidden="true" />
-                <p>
-                  {t('categorizationPage.groupHelpText', {
-                    defaultValue:
-                      'Digite o mesmo rótulo de destino para fundir lotações ou vínculos equivalentes (ex.: "Almoxarifado" e "Protocolo" → "Sede"). Para análise estatística e proteção de anonimato (LGPD), recomenda-se evitar categorias finais com menos de 10 respondentes.',
-                  })}
-                </p>
+                <p>{t('categorizationPage.groupHelpText')}</p>
               </div>
 
-              <p className="text-xs text-gray-600">
-                Categorias com menos de 5 pessoas ficam fora dos testes de associação e do teste da
-                árvore de decisão. Para que essas pessoas contem nas comparações, agrupe a categoria a
-                outra próxima.
-              </p>
+              <p className="text-xs text-gray-600">{t('categorizationPage.smallCategoriesHelp')}</p>
 
               {/* Resumo ao vivo das categorias resultantes */}
               <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-200">
                 <p className="text-xs font-semibold text-gray-600 uppercase tracking-wider mb-2">
-                  Categorias Resultantes ({resumoCategoriasAgrupadas.length})
+                  {t('categorizationPage.resultingCategories', {
+                    count: resumoCategoriasAgrupadas.length,
+                  })}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {resumoCategoriasAgrupadas.map(({ categoria, total }) => {
@@ -964,16 +877,24 @@ export default function Categorizacao() {
                         }`}
                         title={
                           critico
-                            ? 'Abaixo de 5 respondentes: recomenda-se agrupar a outra categoria próxima.'
+                            ? t('categorizationPage.categoryCriticalHint')
                             : alertaLgpd
-                              ? 'Abaixo de 10 respondentes: não poderá formar folha isolada por proteção LGPD.'
-                              : 'Efetivo adequado para análise e divulgação.'
+                              ? t('categorizationPage.categoryPrivacyHint')
+                              : t('categorizationPage.categoryAdequateHint')
                         }
                       >
                         <span>{categoria}</span>
                         <strong>({total})</strong>
-                        {critico && <span className="text-[10px] uppercase">• fundir</span>}
-                        {alertaLgpd && <span className="text-[10px] uppercase">• &lt;10 LGPD</span>}
+                        {critico && (
+                          <span className="text-[10px] uppercase">
+                            {t('categorizationPage.categoryMergeTag')}
+                          </span>
+                        )}
+                        {alertaLgpd && (
+                          <span className="text-[10px] uppercase">
+                            {t('categorizationPage.categoryPrivacyTag')}
+                          </span>
+                        )}
                       </span>
                     );
                   })}
@@ -994,7 +915,9 @@ export default function Categorizacao() {
                         <div className="truncate font-medium text-gray-700" title={valor}>
                           {valor}
                         </div>
-                        <span className="text-xs text-gray-500">{contagem} respondente(s)</span>
+                        <span className="text-xs text-gray-500">
+                          {t('common.respondentsCount', { count: contagem })}
+                        </span>
                       </div>
                       <span className="text-gray-400 shrink-0" aria-hidden="true">
                         ➜
@@ -1005,15 +928,13 @@ export default function Categorizacao() {
                         </label>
                         {somenteLeitura ? (
                           <span className="block w-full p-2 text-xs text-gray-500 italic">
-                            Tratado automaticamente como categoria de omissão
+                            {t('categorizationPage.blankAnswersReadOnly')}
                           </span>
                         ) : (
                           <input
                             id={groupInputId}
                             type="text"
-                            placeholder={t('categorizationPage.keepOriginalPlaceholder', {
-                              defaultValue: 'Manter valor original',
-                            })}
+                            placeholder={t('categorizationPage.keepOriginalPlaceholder')}
                             value={valorAtual}
                             onChange={(e) => atualizarAgrupamento(valor, e.target.value)}
                             onBlur={(e) => atualizarAgrupamento(valor, e.target.value.trim())}
@@ -1033,7 +954,7 @@ export default function Categorizacao() {
                 onClick={() => setModalAberto(false)}
                 className="px-6 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-sky-900 focus:outline-none focus:ring-2 focus:ring-sky-400"
               >
-                {t('categorizationPage.doneButton', { defaultValue: 'Concluir' })}
+                {t('categorizationPage.doneButton')}
               </button>
             </div>
           </div>
@@ -1056,16 +977,16 @@ export default function Categorizacao() {
                   className="text-lg font-bold text-gray-800 flex items-center gap-2"
                 >
                   <Sliders size={20} className="text-sky-800" aria-hidden="true" />
-                  <span>Configuração da Escala</span>
+                  <span>{t('categorizationPage.scaleConfigTitle')}</span>
                 </h2>
                 <p className="text-sm text-gray-500">
-                  Compatível com escalas de qualquer amplitude (ex.: 1 a 5, 1 a 6, 1 a 7, 0 a 10)
+                  {t('categorizationPage.scaleConfigSubtitle')}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setModalEscalaAberto(false)}
-                aria-label="Fechar modal de escala"
+                aria-label={t('categorizationPage.closeScaleModal')}
                 className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-200 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
               >
                 <X size={20} aria-hidden="true" />
@@ -1075,10 +996,11 @@ export default function Categorizacao() {
             <div className="p-5 overflow-y-auto flex-1 space-y-6">
               {/* Modo de detecção dos limites da escala */}
               <div className="space-y-3">
-                <p className="text-sm font-semibold text-gray-800">Limites Numéricos da Escala</p>
+                <p className="text-sm font-semibold text-gray-800">
+                  {t('categorizationPage.scaleLimitsTitle')}
+                </p>
                 <p id="ajuda-escala" className="text-xs text-gray-500">
-                  Informe a menor e a maior nota do questionário (obrigatório). Qualquer número fora
-                  dessa faixa será tratado como NA, com alerta no processamento.
+                  {t('categorizationPage.scaleLimitsHelp')}
                 </p>
 
                 {/* Atalhos rápidos de escala */}
@@ -1089,7 +1011,7 @@ export default function Categorizacao() {
                       parseInteiroSeguro(escalaUI.max, -999) === atalho.max;
                     return (
                       <button
-                        key={atalho.label}
+                        key={atalho.labelKey}
                         type="button"
                         onClick={() => aplicarAtalhoEscala(atalho)}
                         aria-pressed={ativo}
@@ -1099,20 +1021,20 @@ export default function Categorizacao() {
                             : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-sky-50 hover:border-sky-300'
                         }`}
                       >
-                        {atalho.label}
+                        {t(atalho.labelKey)}
                       </button>
                     );
                   })}
                 </div>
 
-                {(
+                {
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 bg-gray-50 p-4 rounded-xl border border-gray-200">
                     <div>
                       <label
                         htmlFor="scale-min"
                         className="block text-xs font-semibold text-gray-700 mb-1"
                       >
-                        Menor Nota (Inteiro)
+                        {t('categorizationPage.scaleMinLabel')}
                       </label>
                       <input
                         id="scale-min"
@@ -1137,7 +1059,7 @@ export default function Categorizacao() {
                         htmlFor="scale-max"
                         className="block text-xs font-semibold text-gray-700 mb-1"
                       >
-                        Maior Nota (Inteiro)
+                        {t('categorizationPage.scaleMaxLabel')}
                       </label>
                       <input
                         id="scale-max"
@@ -1162,7 +1084,7 @@ export default function Categorizacao() {
                         htmlFor="scale-fav"
                         className="block text-xs font-semibold text-gray-700 mb-1"
                       >
-                        Nota Mín. Favorável (≥)
+                        {t('categorizationPage.scaleFavorableLabel')}
                       </label>
                       <input
                         id="scale-fav"
@@ -1180,39 +1102,36 @@ export default function Categorizacao() {
                       />
                     </div>
                   </div>
-                )}
+                }
 
-                {validarEscalaUI(escalaUI) && (
+                {validarEscalaUI(escalaUI, t) && (
                   <p
                     id="erro-escala"
                     role="alert"
                     className="text-xs font-medium text-gray-900 bg-gray-100 border border-gray-400 border-dashed rounded-lg px-3 py-2"
                   >
-                    {validarEscalaUI(escalaUI)}
+                    {validarEscalaUI(escalaUI, t)}
                   </p>
                 )}
               </div>
 
               {/* Tratamento de respostas em texto: sempre visível; todo texto começa como NA */}
-              {(
+              {
                 <div className="space-y-3 border-t border-gray-200 pt-5">
                   <div>
                     <p className="text-sm font-semibold text-gray-800">
-                      Respostas em Texto Detectadas nas Afirmativas (
-                      {textosEncontradosNasDimensoes.length})
+                      {t('categorizationPage.textAnswersTitle', {
+                        count: textosEncontradosNasDimensoes.length,
+                      })}
                     </p>
                     <p className="text-xs text-gray-500 mt-0.5">
-                      Textos não associados a uma nota serão tratados como NA. Associe abaixo apenas
-                      os rótulos que devem valer como nota da escala. A associação ignora
-                      maiúsculas, acentos e pontuação: associar &quot;Concordo&quot; vale também
-                      para &quot;concordo.&quot; e &quot;CONCORDO&quot;.
+                      {t('categorizationPage.textAnswersHelp')}
                     </p>
                   </div>
 
                   {textosEncontradosNasDimensoes.length === 0 ? (
                     <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 text-xs text-gray-500">
-                      Nenhum texto não numérico encontrado nas colunas atualmente associadas às
-                      dimensões do clima.
+                      {t('categorizationPage.textAnswersEmpty')}
                     </div>
                   ) : (
                     <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
@@ -1233,12 +1152,12 @@ export default function Categorizacao() {
                                 {texto}
                               </div>
                               <span className="text-xs text-gray-500">
-                                {frequencia} ocorrência(s)
+                                {t('common.occurrencesCount', { count: frequencia })}
                               </span>
                             </div>
 
                             <label htmlFor={selectTxtId} className="sr-only">
-                              Mapear resposta {texto}
+                              {t('categorizationPage.mapTextAnswerLabel', { text: texto })}
                             </label>
                             <select
                               id={selectTxtId}
@@ -1246,10 +1165,10 @@ export default function Categorizacao() {
                               onChange={(e) => atualizarMapaTextual(texto, e.target.value)}
                               className="p-2 border border-gray-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-sky-800 outline-none w-56"
                             >
-                              <option value="">NA (desconsiderar)</option>
+                              <option value="">{t('categorizationPage.textAsNaOption')}</option>
                               {opcoesNotasEscala.map((nota) => (
                                 <option key={nota} value={String(nota)}>
-                                  Nota {nota}
+                                  {t('categorizationPage.scoreOption', { score: nota })}
                                 </option>
                               ))}
                             </select>
@@ -1259,7 +1178,7 @@ export default function Categorizacao() {
                     </div>
                   )}
                 </div>
-              )}
+              }
             </div>
 
             <div className="p-4 border-t border-gray-200 bg-gray-50 flex justify-end">
@@ -1268,7 +1187,7 @@ export default function Categorizacao() {
                 onClick={() => setModalEscalaAberto(false)}
                 className="px-6 py-2 bg-sky-800 text-white font-medium rounded-lg hover:bg-sky-900 focus:outline-none focus:ring-2 focus:ring-sky-400"
               >
-                Concluir
+                {t('categorizationPage.doneButton')}
               </button>
             </div>
           </div>

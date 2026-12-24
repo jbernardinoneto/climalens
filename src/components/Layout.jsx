@@ -77,18 +77,16 @@ export default function Layout() {
   ];
 
   const sidebarToggleLabel = isExpanded
-    ? t('layout.collapseSidebar', { defaultValue: 'Recolher menu lateral' })
-    : t('layout.expandSidebar', { defaultValue: 'Expandir menu lateral' });
+    ? t('layout.collapseSidebar')
+    : t('layout.expandSidebar');
 
-  const newWindowNotice = t('layout.opensInNewTab', {
-    defaultValue: '(abre em nova janela)'
-  });
+  const newWindowNotice = t('layout.opensInNewTab');
 
   return (
     <div className="fixed inset-0 flex bg-slate-50 font-sans text-slate-900 overflow-hidden print:static print:block print:h-auto print:overflow-visible print:bg-white">
       {/* Sidebar Retrátil */}
       <aside
-        aria-label={t('layout.sidebarLabel', { defaultValue: 'Barra lateral de navegação' })}
+        aria-label={t('layout.sidebarLabel')}
         className={`${isExpanded ? 'w-64' : 'w-20'}
         bg-white border-r border-slate-200 transition-all duration-300 ease-in-out flex flex-col shrink-0 h-full z-20 print:hidden`}
       >
@@ -134,7 +132,7 @@ export default function Layout() {
 
         {/* Navegação Principal */}
         <nav
-          aria-label={t('layout.mainNavLabel', { defaultValue: 'Navegação principal' })}
+          aria-label={t('layout.mainNavLabel')}
           className="flex-1 min-h-0 px-3 py-2 space-y-0.5 overflow-y-auto overflow-x-hidden"
         >
           {menuItems.map((item) => (
