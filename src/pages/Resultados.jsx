@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import Papa from 'papaparse';
+import * as XLSX from 'xlsx';
 import RelatorioResultadosPdf from './RelatorioResultadosPdf';
 import {
   ResponsiveContainer,
@@ -53,11 +54,15 @@ const CORES_CATEGORIAS = [
   '#459BBB', // azul-céu
 ];
 
-function interpretarSilhueta(valor) {
+/** Mesmas faixas do worker; usada quando o resultado foi gerado por uma versão anterior. */
+function rotuloSilhueta(valor, classificacao) {
+  if (classificacao?.rotulo) return classificacao.rotulo;
   if (valor === null || valor === undefined) return 'Não calculada';
-  if (valor >= 0.5) return 'Separação forte (fronteiras bem nítidas)';
-  if (valor >= 0.25) return 'Separação moderada (perfis distinguíveis)';
-  return 'Fronteira suave (degradê contínuo de percepção)';
+  const v = Math.round(Number(valor) * 100) / 100;
+  if (v >= 0.71) return 'Estrutura forte';
+  if (v >= 0.51) return 'Estrutura razoável';
+  if (v >= 0.26) return 'Estrutura fraca, pode ser artificial';
+  return 'Sem estrutura substancial';
 }
 
 function formatarNumero(valor, casas = 2) {
@@ -175,6 +180,101 @@ function montarCsvRepositorio(repositorio) {
   return Papa.unparse(linhas, { columns: ['chave', 'valor_json'] });
 }
 
+/** Na planilha, p arredondado para zero vira "< 0,0001" (nenhum valor-p é exatamente zero). */
+const pPlanilha = (p) => {
+  if (p === null || p === undefined) return '';
+  return Number(p) === 0 ? '< 0,0001' : p;
+};
+const simNao = (valor) => (valor === null || valor === undefined ? '' : valor ? 'Sim' : 'Não');
+
+/**
+ * Planilha com os resultados completos, significativos ou não: testes gerais, contrastes entre
+ * pares e correlação item-resto. A primeira aba registra a rodada (fatores, critérios e ajustes).
+ */
+function montarPlanilhaCompleta(repositorio) {
+  const { resultadosGerais: res, dataConclusao } = repositorio.estadoProcessamento;
+  const exp = res.exportacao_completa;
+  const selecao = res.meta?.selecao_fatores;
+  const naoUsados = selecao?.nao_usados || [];
+  const criterios = res.triangulacao_homologacao?.criterios_aplicados || {};
+
+  const rodada = [
+    ['Repositório', repositorio.nome],
+    ['Processado em', dataConclusao ? new Date(dataConclusao).toLocaleString('pt-BR') : ''],
+    ['Versão do motor', res.meta?.versao_motor],
+    ['Respondentes analisados', res.meta?.n_valido_analise],
+    ['Fatores usados', (selecao?.usados || []).join('; ')],
+    [
+      'Fatores fora da rodada',
+      naoUsados.length > 0
+        ? naoUsados.map((f) => `${f.fator} (alfa ${f.alfa_cronbach ?? 'não calculado'}; ${f.motivo})`).join('; ')
+        : 'nenhum',
+    ],
+    ['Motivo informado', selecao?.motivo_informado || ''],
+    ['Nível de significância', exp.resumo.alpha_sig],
+    ['Ajuste dos testes gerais', exp.resumo.ajuste_testes_gerais],
+    ['Ajuste dos pares', exp.resumo.ajuste_pares],
+    ['Mínimo de notas válidas por fator em um grupo', criterios.n_min_fator ?? ''],
+    ['Testes gerais (significativos / total)', `${exp.resumo.n_testes_gerais_significativos} / ${exp.resumo.n_testes_gerais}`],
+    ['Contrastes (significativos / total)', `${exp.resumo.n_contrastes_significativos} / ${exp.resumo.n_contrastes}`],
+    ['Contrastes não avaliados (categoria com poucas notas válidas)', exp.resumo.n_contrastes_nao_avaliados],
+  ];
+
+  const testes = exp.testes_gerais.map((l) => ({
+    'Variável': l.variavel,
+    Fator: l.fator,
+    'Situação': l.avaliado ? 'Avaliado' : 'Não avaliado',
+    'H (Kruskal-Wallis)': l.kw_stat ?? '',
+    'Graus de liberdade': l.graus_liberdade ?? '',
+    'Épsilon-quadrado': l.epsilon2 ?? '',
+    'Valor-p': pPlanilha(l.p_value),
+    'Valor-p ajustado (BH)': pPlanilha(l.p_bh),
+    Significativo: simNao(l.significativo),
+  }));
+
+  const contrastes = exp.contrastes.map((l) => ({
+    'Variável': l.variavel,
+    Fator: l.fator,
+    'Categoria 1': l.categoria_1,
+    'Categoria 2': l.categoria_2,
+    'Situação': l.avaliado ? 'Avaliado' : 'Não avaliado',
+    'Delta de Cliff': l.delta_cliff ?? '',
+    Magnitude: l.avaliado ? l.magnitude : '',
+    'H do par': l.kw_stat ?? '',
+    'Valor-p do par': pPlanilha(l.p_value),
+    'Valor-p do par ajustado (BH)': pPlanilha(l.p_bh),
+    'Par significativo': simNao(l.significativo),
+    'Valor-p ajustado do teste geral': pPlanilha(l.teste_geral_p_bh),
+    'Teste geral significativo': simNao(l.teste_geral_significativo),
+  }));
+
+  const itemResto = exp.correlacao_item_resto.map((l) => ({
+    Fator: l.fator,
+    Afirmativa: l.afirmativa,
+    'Usada na rodada': simNao(l.usado_na_rodada),
+    'Correlação item-resto (Spearman)': l.correlacao_item_resto ?? 'não calculada',
+    'Pares válidos': l.n ?? '',
+    'Alfa de Cronbach do fator': l.alfa_cronbach_fator ?? '',
+  }));
+
+  const pasta = XLSX.utils.book_new();
+  const incluir = (nome, folha, larguras) => {
+    folha['!cols'] = larguras.map((wch) => ({ wch }));
+    XLSX.utils.book_append_sheet(pasta, folha, nome);
+  };
+  incluir('Rodada', XLSX.utils.aoa_to_sheet(rodada), [48, 90]);
+  incluir('Testes gerais', XLSX.utils.json_to_sheet(testes), [22, 38, 14, 18, 18, 18, 12, 22, 14]);
+  incluir(
+    'Contrastes',
+    XLSX.utils.json_to_sheet(contrastes),
+    [22, 38, 28, 28, 14, 14, 14, 10, 16, 28, 18, 30, 24]
+  );
+  incluir('Item-resto', XLSX.utils.json_to_sheet(itemResto), [38, 70, 16, 32, 14, 26]);
+  return pasta;
+}
+
+const nomeParaArquivo = (nome) => nome.trim().replace(/[\s\\/:*?"<>|]+/g, '_');
+
 export default function Resultados() {
   const { t } = useTranslation();
   const datasets = useLiveQuery(() => db.datasets.toArray());
@@ -200,7 +300,7 @@ export default function Resultados() {
   const txtNMin = criteriosTexto.n_min_lgpd ?? 10;
   const txtDelta = formatarNumero(criteriosTexto.delta_cliff_min ?? 0.33);
   const txtAdm = formatarNumero(criteriosTexto.adm_max_escala);
-  const txtSilhueta = formatarNumero(criteriosTexto.corte_silhueta ?? 0.25);
+  const txtNFator = criteriosTexto.n_min_fator ?? txtNMin;
   const txtCorteFav = escala?.corte_favoravel != null ? formatarNumero(escala.corte_favoravel, 1) : null;
   const txtPomp = (opcoesTexto.metodoPercentual || 'pomp') === 'pomp';
   const dimensoesNomes = useMemo(
@@ -275,12 +375,15 @@ export default function Resultados() {
     const dimsGeral = resultados.clima_geral.dimensoes;
     const dimsGrupo = grupoSelecionado.perfil?.dimensoes || {};
 
-    return dimensoesNomes.map((dim) => ({
-      dimensao: dim.length > 18 ? `${dim.slice(0, 18)}…` : dim,
-      dimensaoCompleta: dim,
-      Grupo: dimsGrupo[dim]?.media_bruta ?? 0,
-      Instituicao: dimsGeral[dim]?.media ?? 0,
-    }));
+    // Fator não avaliado no grupo fica fora do radar (e não como nota zero)
+    return dimensoesNomes
+      .filter((dim) => dimsGrupo[dim] && dimsGrupo[dim].avaliado !== false)
+      .map((dim) => ({
+        dimensao: dim.length > 18 ? `${dim.slice(0, 18)}…` : dim,
+        dimensaoCompleta: dim,
+        Grupo: dimsGrupo[dim].media_bruta,
+        Instituicao: dimsGeral[dim]?.media,
+      }));
   }, [grupoSelecionado, resultados, dimensoesNomes]);
 
   // Dados para gráfico de barras do clima geral
@@ -289,8 +392,8 @@ export default function Resultados() {
     return dimensoesNomes.map((dim) => ({
       dimensao: dim.length > 16 ? `${dim.slice(0, 16)}…` : dim,
       dimensaoCompleta: dim,
-      Mediana: dimsGeral[dim]?.mediana ?? 0,
-      Media: dimsGeral[dim]?.media ?? 0,
+      Mediana: dimsGeral[dim]?.mediana ?? null,
+      Media: dimsGeral[dim]?.media ?? null,
     }));
   }, [resultados, dimensoesNomes]);
 
@@ -316,7 +419,7 @@ export default function Resultados() {
       };
       const mapaValores = postHoc[dim]?.[metricaDemoGrafico] || postHoc[dim]?.medias || {};
       categoriasDemoAtuais.forEach((cat) => {
-        linha[cat] = mapaValores[cat] ?? 0;
+        linha[cat] = mapaValores[cat] ?? null;
       });
       return linha;
     });
@@ -334,7 +437,9 @@ export default function Resultados() {
         if (Math.abs(cp.delta_cliff || 0) >= 0.15) {
           lista.push({
             dimensao: dim,
-            p_bh: info.p_bh ?? info.p_value,
+            p_geral: info.p_bh ?? info.p_value,
+            p_par: cp.p_bh,
+            significativo_par: cp.significativo,
             par: (cp.par || []).join(' vs. '),
             delta_cliff: cp.delta_cliff,
             magnitude: cp.magnitude,
@@ -360,11 +465,46 @@ export default function Resultados() {
         dimensaoCompleta: dim,
       };
       clustersNivel.forEach((cl) => {
-        linha[cl.codigo_curto] = cl.perfil?.dimensoes?.[dim]?.media_bruta ?? 0;
+        linha[cl.codigo_curto] = cl.perfil?.dimensoes?.[dim]?.media_bruta ?? null;
       });
       return linha;
     });
   }, [clustersNivel, dimensoesNomes]);
+
+  // Planilha com todos os resultados da rodada aberta, inclusive os não significativos
+  const exportarResultadosCompletos = () => {
+    setFeedbackExportacao(null);
+    if (!resultados?.exportacao_completa) {
+      setFeedbackExportacao({
+        type: 'error',
+        message: t('resultsPage.exportFullOutdated', {
+          defaultValue:
+            'Este resultado foi gerado por uma versão anterior do motor. Processe a base novamente para exportar os resultados completos.',
+        }),
+      });
+      return;
+    }
+    try {
+      XLSX.writeFile(
+        montarPlanilhaCompleta(datasetAtivo),
+        `ClimaLens_Resultados_Completos_${nomeParaArquivo(datasetAtivo.nome)}.xlsx`
+      );
+      setFeedbackExportacao({
+        type: 'success',
+        message: t('resultsPage.exportFullSuccess', {
+          defaultValue: 'Resultados completos exportados em planilha.',
+        }),
+      });
+    } catch (error) {
+      console.error(error);
+      setFeedbackExportacao({
+        type: 'error',
+        message: t('resultsPage.exportFullError', {
+          defaultValue: 'Não foi possível exportar os resultados completos.',
+        }),
+      });
+    }
+  };
 
   const exportarRepositorio = async (id) => {
     setFeedbackExportacao(null);
@@ -378,7 +518,7 @@ export default function Resultados() {
       });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      const nomeArquivo = repositorio.nome.trim().replace(/[\s\\/:*?"<>|]+/g, '_');
+      const nomeArquivo = nomeParaArquivo(repositorio.nome);
       link.href = url;
       link.download = `ClimaLens_Repositorio_${nomeArquivo}.csv`;
       document.body.appendChild(link);
@@ -540,7 +680,10 @@ export default function Resultados() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setDatasetAtivo(dataset)}
+                          onClick={() => {
+                            setFeedbackExportacao(null);
+                            setDatasetAtivo(dataset);
+                          }}
                           aria-label={rotuloAbrirResultados}
                           title={rotuloAbrirResultados}
                           className="inline-flex items-center gap-1.5 max-w-full px-3.5 py-1.5 bg-sky-800 hover:bg-sky-900 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
@@ -576,6 +719,14 @@ export default function Resultados() {
   const linhasFolhasTab =
     colunasClustersTab.length > 0 ? Object.keys(tabCruzadaVias[colunasClustersTab[0]] || {}) : [];
 
+  const exclusoesSigilo = resultados?.auditoria_qualidade?.exclusoes_sigilo || null;
+  const selecaoFatores = resultados?.meta?.selecao_fatores || null;
+  const naoAvaliadosGrupo = grupoSelecionado?.perfil?.dimensoes_nao_avaliadas || [];
+  const postHocAtual = resultados?.demografia?.[variavelDemoSelecionada]?.post_hoc || {};
+  const temMediaArredondada = Object.values(postHocAtual).some(
+    (st) => st.medias_arredondadas_por_sigilo
+  );
+
   const ressalvasGrupoAtual =
     grupoSelecionado?.ressalvas || grupoSelecionado?.checklist_homologacao?.ressalvas || [];
   const grauEvidenciaAtual =
@@ -593,7 +744,10 @@ export default function Resultados() {
         <div className="flex items-center gap-4">
           <button
             type="button"
-            onClick={() => setDatasetAtivo(null)}
+            onClick={() => {
+              setFeedbackExportacao(null);
+              setDatasetAtivo(null);
+            }}
             aria-label="Voltar para lista de repositórios"
             className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
           >
@@ -608,6 +762,52 @@ export default function Resultados() {
           </div>
         </div>
 
+        <button
+          type="button"
+          onClick={exportarResultadosCompletos}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 text-xs font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 shrink-0"
+        >
+          <Download size={14} className="shrink-0" aria-hidden="true" />
+          <span>
+            {t('resultsPage.exportFull', { defaultValue: 'Exportar resultados completos (Excel)' })}
+          </span>
+        </button>
+      </div>
+
+      {feedbackExportacao && (
+        <div
+          role={feedbackExportacao.type === 'error' ? 'alert' : 'status'}
+          className={`px-4 py-3 rounded-lg text-sm font-medium border ${
+            feedbackExportacao.type === 'error'
+              ? 'bg-red-50 text-red-800 border-red-200'
+              : 'bg-sky-50 text-sky-800 border-sky-200'
+          }`}
+        >
+          {feedbackExportacao.message}
+        </div>
+      )}
+
+      {/* Registro dos fatores usados na rodada */}
+      {selecaoFatores && !selecaoFatores.todos_os_fatores && (
+        <div role="note" className="p-4 bg-sky-50 rounded-xl border border-sky-200 text-xs text-gray-800 space-y-1">
+          <p className="font-bold text-sky-950">
+            Rodada com {selecaoFatores.n_usados} de {selecaoFatores.n_disponiveis} fatores
+          </p>
+          <p>
+            <strong>Fora da rodada:</strong>{' '}
+            {selecaoFatores.nao_usados
+              .map((f) => `${f.fator} (alfa ${f.alfa_cronbach ?? 'não calculado'})`)
+              .join(', ')}
+          </p>
+          {selecaoFatores.motivo_informado && (
+            <p>
+              <strong>Motivo:</strong> {selecaoFatores.motivo_informado}
+            </p>
+          )}
+        </div>
+      )}
+
+      <div>
         {/* Navegação por abas */}
         <div
           role="tablist"
@@ -671,7 +871,8 @@ export default function Resultados() {
                 titulo: 'O que define o grau do indício',
                 itens: [
                   `Forte: o grupo tem ao menos ${txtNMin} pessoas e, numa mesma dimensão, é distinto do restante (|δ de Cliff| ≥ ${txtDelta}) e concordante por dentro (AD_M ≤ ${txtAdm} pontos), sem ressalvas.`,
-                  'Moderado: atende às mesmas condições, mas tem ressalvas (grupo pequeno, muitas ausências, dimensão dividida, contraste baixo).',
+                  'Moderado: atende às mesmas condições, mas tem ressalvas (grupo pequeno, muitas ausências, dimensão dividida, fator não avaliado).',
+                  `Não avaliado: fator com menos de ${txtNFator} pessoas com nota válida, no grupo ou no restante. Não conta para o indício.`,
                   'Fraco: o grupo foi separado pela árvore, mas não reúne as três condições na mesma dimensão.',
                   'Referência institucional: grupo com mais de 65% da amostra; representa o próprio órgão.',
                 ],
@@ -910,6 +1111,12 @@ export default function Resultados() {
                     </div>
                   </div>
 
+                  {naoAvaliadosGrupo.length > 0 && (
+                    <p role="note" className="text-xs text-gray-600">
+                      <strong>Fora do gráfico (não avaliados):</strong> {naoAvaliadosGrupo.join(', ')}.
+                    </p>
+                  )}
+
                   {/* Gráfico de Radar na escala original (os valores também estão na tabela abaixo) */}
                   <div
                     className="h-72 w-full"
@@ -971,6 +1178,18 @@ export default function Resultados() {
                           const pDim = grupoSelecionado.perfil?.dimensoes?.[dim];
                           const cDim = grupoSelecionado.concordancia?.por_dimensao?.[dim];
                           if (!pDim) return null;
+                          if (pDim.avaliado === false) {
+                            return (
+                              <tr key={dim} className="border-b border-gray-100">
+                                <td className="px-3 py-2 font-medium text-gray-800">{dim}</td>
+                                <td colSpan={6} className="px-3 py-2 text-gray-500 italic">
+                                  {pDim.motivo_nao_avaliado}
+                                </td>
+                              </tr>
+                            );
+                          }
+                          // Valores arredondados pelo worker por sigilo não ganham casas decimais falsas
+                          const arred = pDim.valores_arredondados_por_sigilo;
                           const difMdn = pDim.diferenca_mediana_vs_resto ?? 0;
 
                           return (
@@ -984,10 +1203,10 @@ export default function Resultados() {
                                 </span>
                               </td>
                               <td className="px-3 py-2 text-right text-gray-700">
-                                {formatarNumero(pDim.media_bruta)}
+                                {formatarNumero(pDim.media_bruta, arred ? 1 : 2)}
                               </td>
                               <td className="px-3 py-2 text-right text-gray-700">
-                                {formatarNumero(pDim.percentual_favoravel, 1)}%
+                                {formatarNumero(pDim.percentual_favoravel, arred ? 0 : 1)}%
                               </td>
                               <td className="px-3 py-2 text-right text-gray-700">
                                 {cDim?.adm !== null && cDim?.adm !== undefined
@@ -1052,14 +1271,14 @@ export default function Resultados() {
                     : 'Favorável é a resposta igual ou acima do corte definido para a escala.',
                   txtPomp
                     ? 'O indicador percentual converte a nota para 0 a 100 (0 = menor opção da escala, 100 = maior opção).'
-                    : 'O indicador percentual mostra a proporção da nota em relação ao máximo da escala.',
+                    : 'O indicador percentual mostra a proporção de respostas favoráveis.',
                   'Compare dimensões entre si: as mais baixas indicam pontos de atenção do órgão como um todo.',
                 ],
               },
               {
                 titulo: 'Consenso (AD_M) e alfa de Cronbach',
                 itens: [
-                  `AD_M é a distância média, em pontos da escala, entre as respostas e a mediana. Quanto menor, mais as pessoas concordam. Até ${txtAdm} pontos indica concordância aceitável.`,
+                  `AD_M é a distância média, em pontos da escala, entre as respostas e a média do grupo. Quanto menor, mais as pessoas concordam. Até ${txtAdm} pontos indica concordância aceitável.`,
                   'O alfa de Cronbach indica se as afirmativas de uma dimensão medem a mesma coisa. A partir de 0,70 a consistência é boa; abaixo disso, leia a dimensão com cautela.',
                   'O alfa é recalculado só com as afirmativas mantidas após a pausa diagnóstica.',
                 ],
@@ -1158,6 +1377,16 @@ export default function Resultados() {
                   const d = resultados?.clima_geral?.dimensoes?.[dim] || {};
                   const ps = d.psicometria || {};
                   const coeso = d.concordancia_global?.homogeneo;
+                  if (d.oculto_por_sigilo) {
+                    return (
+                      <tr key={dim} className="border-b border-gray-100">
+                        <td className="px-4 py-2.5 font-medium text-gray-800">{dim}</td>
+                        <td colSpan={7} className="px-3 py-2.5 text-gray-500 italic">
+                          Oculto por sigilo: menos de {txtNMin} pessoas com nota válida
+                        </td>
+                      </tr>
+                    );
+                  }
                   const alfa = ps.alfa_cronbach;
 
                   return (
@@ -1223,7 +1452,8 @@ export default function Resultados() {
               {
                 titulo: 'Tamanho do contraste (δ de Cliff)',
                 itens: [
-                  'Compara um grupo com o restante: vai de −1 a +1. Positivo, o grupo avalia melhor; negativo, avalia pior.',
+                  'Compara as duas categorias do par: vai de −1 a +1. Positivo, a primeira categoria avalia melhor; negativo, avalia pior.',
+                  'Cada par tem o próprio valor-p: o mesmo teste, só com as duas categorias, ajustado (Benjamini-Hochberg) sobre todos os pares da rodada.',
                   'Faixas: abaixo de 0,15 desprezível; 0,15 a 0,32 pequeno; 0,33 a 0,46 moderado; 0,47 ou mais grande.',
                 ],
               },
@@ -1307,6 +1537,9 @@ export default function Resultados() {
                   </h2>
                   <p className="text-xs text-gray-500">
                     Exibindo apenas categorias com efetivo ≥ limite LGPD
+                    {temMediaArredondada && metricaDemoGrafico === 'medias'
+                      ? '. Onde há categoria oculta, as médias aparecem com uma casa decimal.'
+                      : ''}
                   </p>
                 </div>
 
@@ -1365,18 +1598,79 @@ export default function Resultados() {
               </div>
             </div>
 
+            {/* Teste geral de todos os fatores, significativo ou não */}
+            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto">
+              <div className="px-5 py-3.5 bg-gray-50 border-b border-gray-200">
+                <h3 className="text-xs font-bold text-gray-800 uppercase">
+                  Teste Geral por Dimensão ({variavelDemoSelecionada})
+                </h3>
+              </div>
+              <table className="w-full text-xs text-left">
+                <caption className="sr-only">
+                  Kruskal-Wallis e épsilon-quadrado de cada dimensão para {variavelDemoSelecionada}
+                </caption>
+                <thead className="bg-gray-50 text-gray-600 uppercase border-b border-gray-200">
+                  <tr>
+                    <th scope="col" className="px-4 py-2.5">Dimensão</th>
+                    <th scope="col" className="px-4 py-2.5 text-right normal-case">ε²</th>
+                    <th scope="col" className="px-4 py-2.5 text-right">p</th>
+                    <th scope="col" className="px-4 py-2.5 text-right">p ajustado</th>
+                    <th scope="col" className="px-4 py-2.5 text-center">Significativo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dimensoesNomes.map((dim) => {
+                    const st = postHocAtual[dim];
+                    return (
+                      <tr key={dim} className="border-b border-gray-100">
+                        <th scope="row" className="px-4 py-2 font-medium text-gray-800 text-left">
+                          {dim}
+                        </th>
+                        {st ? (
+                          <>
+                            <td className="px-4 py-2 text-right">{formatarNumero(st.epsilon2, 3)}</td>
+                            <td className="px-4 py-2 text-right text-gray-600">{formatarP(st.p_value)}</td>
+                            <td className="px-4 py-2 text-right text-gray-600">
+                              {formatarP(st.p_bh ?? st.p_value)}
+                            </td>
+                            <td className="px-4 py-2 text-center">
+                              {st.significativo ? (
+                                <span className="font-semibold text-sky-900">Sim</span>
+                              ) : (
+                                'Não'
+                              )}
+                            </td>
+                          </>
+                        ) : (
+                          <td colSpan={4} className="px-4 py-2 text-gray-500 italic">
+                            Não avaliado (poucas pessoas com nota válida)
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
             {/* Tabela de diferenças significativas e tamanho de efeito (Delta de Cliff) */}
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto">
               <div className="px-5 py-3.5 bg-gray-50 border-b border-gray-200">
                 <h3 className="text-xs font-bold text-gray-800 uppercase">
-                  Contrastes Significativos entre Categorias de {variavelDemoSelecionada}
+                  Contrastes entre Categorias de {variavelDemoSelecionada}
                 </h3>
+                <p className="text-[11px] text-gray-500 mt-0.5">
+                  Pares com |δ| ≥ 0,15 nas dimensões em que o teste geral foi significativo.
+                  {destaquesParesDemografia.length > 12
+                    ? ` São mostrados os 12 maiores de ${destaquesParesDemografia.length}.`
+                    : ''}{' '}
+                  Todos os contrastes estão na planilha de resultados completos.
+                </p>
               </div>
 
               {destaquesParesDemografia.length === 0 ? (
                 <p className="p-5 text-xs text-gray-500">
-                  Nenhuma diferença estatisticamente significativa (após controle de falsos
-                  positivos) foi encontrada entre as categorias desta variável.
+                  Nenhum par atende a esses critérios nesta variável.
                 </p>
               ) : (
                 <table className="w-full text-xs text-left">
@@ -1384,7 +1678,8 @@ export default function Resultados() {
                     <tr>
                       <th className="px-4 py-2.5">Dimensão Afetada</th>
                       <th className="px-4 py-2.5">Comparação (Categorias LGPD)</th>
-                      <th className="px-4 py-2.5 text-right">p (Kruskal FDR)</th>
+                      <th className="px-4 py-2.5 text-right">p do teste geral</th>
+                      <th className="px-4 py-2.5 text-right">p do par</th>
                       <th className="px-4 py-2.5 text-right">Delta de Cliff</th>
                       <th className="px-4 py-2.5 text-center">Tamanho da Diferença</th>
                     </tr>
@@ -1394,7 +1689,13 @@ export default function Resultados() {
                       <tr key={i} className="border-b border-gray-100">
                         <td className="px-4 py-2.5 font-medium text-gray-800">{item.dimensao}</td>
                         <td className="px-4 py-2.5 text-gray-700">{item.par}</td>
-                        <td className="px-4 py-2.5 text-right text-gray-600">{formatarP(item.p_bh)}</td>
+                        <td className="px-4 py-2.5 text-right text-gray-600">{formatarP(item.p_geral)}</td>
+                        <td className="px-4 py-2.5 text-right text-gray-600">
+                          {formatarP(item.p_par)}
+                          {item.significativo_par === false && (
+                            <span className="block text-[10px] text-gray-500">não significativo</span>
+                          )}
+                        </td>
                         <td className="px-4 py-2.5 text-right font-semibold text-sky-900">
                           {item.delta_cliff > 0 ? '+' : ''}
                           {item.delta_cliff}
@@ -1438,7 +1739,8 @@ export default function Resultados() {
                 titulo: 'Como os perfis são formados',
                 itens: [
                   'Pessoas com notas parecidas em todas as dimensões ficam no mesmo perfil (método PAM; em bases grandes, sua versão por amostras, CLARA).',
-                  `O número de perfis é escolhido pela silhueta, de 0 a 1: quanto maior, mais nítida a separação. Abaixo de ${txtSilhueta}, os perfis têm fronteiras suaves e devem ser lidos com mais cautela.`,
+                  'O número de perfis é escolhido pela silhueta média: quanto maior, mais nítida a separação.',
+                  'Faixas da silhueta: 0,71 a 1,00 estrutura forte; 0,51 a 0,70 razoável; 0,26 a 0,50 fraca, pode ser artificial; até 0,25 sem estrutura substancial.',
                 ],
               },
               {
@@ -1460,7 +1762,7 @@ export default function Resultados() {
               </h2>
               <p className="text-xs text-gray-600 mt-0.5">
                 Silhueta média: <strong>{blocoPam.silhueta_media}</strong> —{' '}
-                {interpretarSilhueta(blocoPam.silhueta_media)}
+                {rotuloSilhueta(blocoPam.silhueta_media, blocoPam.silhueta_classificacao)}
               </p>
             </div>
 
@@ -1604,7 +1906,8 @@ export default function Resultados() {
               <p className="px-5 pt-3 text-[11px] text-gray-500">
                 Cada célula mostra o número de pessoas e o resíduo de Haberman (z). Valores de z
                 iguais ou maiores que 1,96, marcados com ▲, indicam que o grupo aparece naquele
-                perfil mais do que o esperado ao acaso.
+                perfil mais do que o esperado ao acaso. Células ocultas não têm necessariamente poucas
+                pessoas: algumas são ocultadas só para impedir a dedução das demais.
               </p>
               <table className="w-full text-xs text-left">
                 <caption className="sr-only">
@@ -1642,7 +1945,7 @@ export default function Resultados() {
                               }`}
                             >
                               {val === null ? (
-                                <span className="text-gray-400 italic">&lt;10 (LGPD)</span>
+                                <span className="text-gray-500 italic">oculto por sigilo</span>
                               ) : (
                                 <>
                                   {val}
@@ -1667,7 +1970,11 @@ export default function Resultados() {
                           {concentracoes.length === 0
                             ? '—'
                             : concentracoes
-                                .map((c) => `Perfil ${c.perfil_percepcao} (z = ${formatarNumero(c.z_haberman)})`)
+                                .map((c) =>
+                                  c.oculto_por_sigilo
+                                    ? `Perfil ${c.perfil_percepcao} (valores ocultos por sigilo)`
+                                    : `Perfil ${c.perfil_percepcao} (z = ${formatarNumero(c.z_haberman)})`
+                                )
                                 .join('; ')}
                         </td>
                       </tr>
@@ -1763,7 +2070,7 @@ export default function Resultados() {
                 itens: [
                   'Quem deixou mais da metade das afirmativas sem resposta válida é excluído da análise.',
                   'Afirmativas com mais de 20% de NA recebem alerta: a pergunta pode não se aplicar a parte do público ou estar confusa.',
-                  `Excluídos por categoria mostram se a exclusão atingiu mais um grupo. Contagens entre 1 e ${txtNMin - 1} ficam ocultas para proteger o sigilo.`,
+                  `Excluídos por categoria mostram se a exclusão atingiu mais um grupo. Com menos de ${txtNMin} excluídos no total, a tabela é omitida; acima disso, só aparecem as variáveis em que nada precisa ser ocultado.`,
                 ],
               },
               {
@@ -1810,6 +2117,7 @@ export default function Resultados() {
                     const excluido = (resultados?.meta?.itens_excluidos_agrupamento || []).includes(
                       itemNome
                     );
+                    const foraDaRodada = st.usado_na_rodada === false && !excluido;
                     const pct = (v) => `${((v || 0) * 100).toFixed(1)}%`;
                     return (
                       <tr key={itemNome} className="border-b border-gray-100">
@@ -1839,12 +2147,12 @@ export default function Resultados() {
                         <td className="px-4 py-2.5 text-center">
                           <span
                             className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                              excluido
+                              excluido || foraDaRodada
                                 ? 'bg-gray-200 text-gray-700'
                                 : 'bg-sky-100 text-sky-800'
                             }`}
                           >
-                            {excluido ? 'Retirado' : 'Incluído'}
+                            {excluido ? 'Retirado' : foraDaRodada ? 'Fora da rodada' : 'Incluído'}
                           </span>
                         </td>
                       </tr>
@@ -1854,6 +2162,15 @@ export default function Resultados() {
               </tbody>
             </table>
           </div>
+
+          {exclusoesSigilo?.n_excluidos_total > 0 && exclusoesSigilo.motivo && (
+            <p role="note" className="px-4 py-3 bg-white rounded-xl border border-gray-200 text-xs text-gray-600">
+              <strong>Respondentes excluídos por categoria demográfica.</strong> {exclusoesSigilo.motivo}
+              {!exclusoesSigilo.tabela_oculta && exclusoesSigilo.variaveis_ocultas?.length > 0
+                ? ` Variáveis: ${exclusoesSigilo.variaveis_ocultas.join(', ')}.`
+                : ''}
+            </p>
+          )}
 
           {/* Exclusões por categoria demográfica (corte de NA por respondente) */}
           {Object.keys(exclusoesPorCategoria).length > 0 && (
@@ -1865,8 +2182,8 @@ export default function Resultados() {
               <div className="border-t border-gray-200">
                 <p className="px-4 py-2.5 text-[11px] text-gray-500">
                   Ajuda a perceber se a exclusão se concentra em algum vínculo ou lotação (por exemplo,
-                  quem tem muitas afirmativas que não se aplicam à rotina). Só aparecem categorias com
-                  ao menos 10 pessoas; quantidades de 1 a 9 ficam ocultas por sigilo.
+                  quem tem muitas afirmativas que não se aplicam à rotina). Só aparecem variáveis em
+                  que nenhuma quantidade precisa ser ocultada por sigilo.
                 </p>
                 <table className="w-full text-xs text-left">
                   <caption className="sr-only">

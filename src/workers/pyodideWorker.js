@@ -7,7 +7,7 @@ let motorPyodide = null;
 let promessaInicializacao = null;
 
 /**
- * MOTOR ESTATÍSTICO (v4.1.8)
+ * MOTOR ESTATÍSTICO (v4.2.0)
  * Indica INDÍCIOS de microclima (forte, moderado ou fraco), sem cravar diagnóstico.
  * Só grupos demográficos podem receber indício de microclima; clusters são apenas
  * "perfis de percepção" para exploração.
@@ -16,6 +16,13 @@ let promessaInicializacao = null;
  *   2. Kruskal-Wallis + Delta de Cliff + Árvore de Decisão por Permutação (Via Demográfica)
  *   3. Distância de Gower + Agrupamento PAM / CLARA guiado por Silhueta (Via de Percepção)
  *   4. Consenso pelo Desvio Médio (AD_M) + Diagnóstico com Ressalvas Explícitas
+ *
+ * Novidades da v4.2.0 (alinhamento ao capítulo 3 da dissertação):
+ *   - fator só é avaliado em um grupo com pelo menos 10 pessoas com nota válida;
+ *   - cada par de categorias tem o próprio valor-p (ajustado por Benjamini-Hochberg);
+ *   - faixas de leitura da silhueta em quatro níveis;
+ *   - sigilo também contra dedução por subtração;
+ *   - escolha dos fatores de cada rodada e exportação completa dos resultados.
  */
 const SCRIPT_MOTOR_ESTATISTICO = String.raw`
 import gc
@@ -27,6 +34,7 @@ import warnings
 import numpy as np
 import pandas as pd
 from scipy import stats
+from scipy.optimize import linprog
 from sklearn.metrics import (
     silhouette_samples,
     silhouette_score,
@@ -139,15 +147,18 @@ def parametrizar_opcoes(opcoes_raw):
         "min_respostas_validas_resp": 2,
         "n_min_fusao_demo": 5,                # Alerta para categorias demográficas muito raras (< 5)
         "n_min_lgpd": 10,                     # Regra ética/LGPD: nenhum grupo ou célula exposta com < 10 pessoas
+        "n_min_fator": 10,                    # Mínimo de pessoas com nota válida para avaliar um fator em um grupo
         "alpha_sig": 0.05,                    # Nível de significância estatística (5%)
         "corte_delta_cliff": 0.33,            # Limiar de efeito moderado do Delta de Cliff
         "k_min": 2,
         "k_max": 5,                           # Testa de 2 a 5 clusters de percepção (fácil leitura gerencial)
         "n_perm": 1999,                       # Sorteios do teste de parada da Árvore de Decisão
         "semente": 2026,
-        "corte_silhueta": 0.25,               # Limite único de silhueta (abaixo dele: fronteira suave entre perfis)
+        "corte_silhueta": 0.25,               # Até este valor: sem estrutura substancial (ver classificar_silhueta)
         "escalaConfig": None,
         "itensExcluidos": None,
+        "dimensoesSelecionadas": None,        # Fatores usados na rodada (lista de nomes); None = todos
+        "motivoSelecaoDimensoes": None,       # Texto livre do pesquisador, só para registro no relatório
         "itensInvertidosExtras": [],
         "fusoesDemograficas": {},
         "kForcadoNivel": None,
@@ -159,6 +170,180 @@ def parametrizar_opcoes(opcoes_raw):
                     continue
                 padrao[k] = v
     return padrao
+
+
+def classificar_silhueta(valor):
+    """
+    Faixas de leitura da silhueta média (Kaufman e Rousseeuw, 1990, p. 88):
+      0,71 a 1,00: estrutura forte | 0,51 a 0,70: razoável
+      0,26 a 0,50: fraca, pode ser artificial | até 0,25: sem estrutura substancial
+    O valor é arredondado para duas casas antes da comparação, como nas faixas.
+    """
+    if valor is None or not math.isfinite(float(valor)):
+        return {"faixa": "nao_calculada", "rotulo": "Não calculada", "intervalo": None}
+    v = math.floor(float(valor) * 100.0 + 0.5 + 1e-9) / 100.0
+    if v >= 0.71:
+        return {"faixa": "forte", "rotulo": "Estrutura forte", "intervalo": "0,71 a 1,00"}
+    if v >= 0.51:
+        return {"faixa": "razoavel", "rotulo": "Estrutura razoável", "intervalo": "0,51 a 0,70"}
+    if v >= 0.26:
+        return {"faixa": "fraca", "rotulo": "Estrutura fraca, pode ser artificial", "intervalo": "0,26 a 0,50"}
+    return {"faixa": "sem_estrutura", "rotulo": "Sem estrutura substancial", "intervalo": "até 0,25"}
+
+
+# ==============================================================================
+# SIGILO: PROTEÇÃO CONTRA DEDUÇÃO POR SUBTRAÇÃO
+# ==============================================================================
+
+def ocultar_contagens(contagens, n_min):
+    """
+    Lista de contagens cujo total é conhecido. Oculta (None) as contagens de 1 a n_min-1 e,
+    quando o que ficou oculto ainda puder ser obtido por subtração do total, oculta também a
+    menor contagem visível.
+    """
+    ocultas = {k for k, v in contagens.items() if 0 < v < n_min}
+    while ocultas and (len(ocultas) == 1 or sum(contagens[k] for k in ocultas) < n_min):
+        visiveis = [k for k, v in contagens.items() if k not in ocultas and v > 0]
+        if not visiveis:
+            break
+        ocultas.add(min(visiveis, key=lambda k: (contagens[k], str(k))))
+    return {k: (None if k in ocultas else int(v)) for k, v in contagens.items()}
+
+
+def _limites_dedutiveis(tab, oculta, i, j):
+    """
+    Menor e maior valor que um leitor atribuiria à célula oculta (i, j), conhecendo as
+    células visíveis e os totais de linha e de coluna.
+    """
+    cels = [(int(a), int(b)) for a, b in np.argwhere(oculta)]
+    n_l, n_c = tab.shape
+    A = np.zeros((n_l + n_c, len(cels)), dtype=float)
+    for v, (a, b) in enumerate(cels):
+        A[a, v] = 1.0
+        A[n_l + b, v] = 1.0
+    escondido = np.where(oculta, tab, 0.0)
+    b_eq = np.concatenate([escondido.sum(axis=1), escondido.sum(axis=0)])
+    c = np.zeros(len(cels))
+    c[cels.index((i, j))] = 1.0
+    r_min = linprog(c, A_eq=A, b_eq=b_eq, bounds=(0, None), method="highs")
+    r_max = linprog(-c, A_eq=A, b_eq=b_eq, bounds=(0, None), method="highs")
+    if r_min.status != 0 or r_max.status != 0:
+        return float(tab[i, j]), float(tab[i, j])
+    return float(r_min.fun), float(-r_max.fun)
+
+
+def ocultar_tabela_cruzada(tab, n_min, forcar=None):
+    """
+    Define as células ocultas de uma tabela cruzada cujos totais de linha e coluna são
+    conhecidos. Primeiro oculta as células de 1 a n_min-1 pessoas. Depois oculta células
+    adicionais até que nenhuma das primeiras possa ser deduzida por subtração: com o que
+    ficou visível, o leitor não consegue nem obter o valor nem concluir que ele é menor que n_min.
+    """
+    tab = np.asarray(tab, dtype=float)
+    oculta = (tab > 0) & (tab < n_min)
+    if forcar is not None:
+        oculta = oculta | forcar
+    if not oculta.any():
+        return oculta
+
+    n_l, n_c = tab.shape
+    tot_l, tot_c = tab.sum(axis=1), tab.sum(axis=0)
+    a_proteger = [(int(a), int(b)) for a, b in np.argwhere(oculta & (tab > 0))]
+    a_proteger.sort(key=lambda ab: tab[ab])
+
+    for i, j in a_proteger:
+        # Em linhas ou colunas que já somam menos de n_min, o máximo possível é o próprio total;
+        # nesse caso exige-se também que o valor zero continue possível.
+        alvo = min(float(n_min), tot_l[i], tot_c[j])
+        exige_zero = alvo < n_min
+        while True:
+            v_min, v_max = _limites_dedutiveis(tab, oculta, i, j)
+            if v_max >= alvo - 1e-6 and (not exige_zero or v_min <= 1e-6):
+                break
+            if oculta.all():
+                break
+            # Ocultar os quatro cantos de um retângulo permite deslocar pessoas entre eles
+            # sem alterar nenhum total: é o que impede a dedução.
+            melhor = None
+            for i2 in range(n_l):
+                for j2 in range(n_c):
+                    if i2 == i or j2 == j:
+                        continue
+                    novas = [p for p in ((i, j2), (i2, j), (i2, j2)) if not oculta[p]]
+                    if not novas:
+                        continue
+                    sobe = min(tab[i, j2], tab[i2, j])
+                    desce = min(tab[i, j], tab[i2, j2])
+                    resolve = (tab[i, j] + sobe >= alvo) and (not exige_zero or desce >= tab[i, j])
+                    custo = sum(tab[p] for p in novas)
+                    ganho = sobe + (desce if exige_zero else 0.0)
+                    chave = (0, custo, len(novas)) if resolve else (1, -ganho, custo)
+                    if melhor is None or chave < melhor[0]:
+                        melhor = (chave, novas)
+            if melhor is None:
+                visiveis = np.argwhere(~oculta)
+                a, b = min(visiveis, key=lambda p: tab[p[0], p[1]])
+                oculta[a, b] = True
+            else:
+                for p in melhor[1]:
+                    oculta[p] = True
+    return oculta
+
+
+def montar_exclusoes_por_categoria(df_demo_todas, excl_mask, cols_demo, n_min):
+    """
+    Exclusões por categoria demográfica, com sigilo:
+      - menos de n_min excluídos no total: nenhuma tabela é gerada, porque o cruzamento das
+        variáveis revelaria o perfil de quem foi excluído;
+      - n_min ou mais: a tabela de uma variável só aparece inteira. Se qualquer categoria
+        tiver de 1 a n_min-1 excluídos ou retidos, a variável toda é omitida.
+    """
+    n_exc_total = int(np.sum(excl_mask))
+    sigilo = {
+        "n_excluidos_total": n_exc_total,
+        "tabela_oculta": False,
+        "variaveis_ocultas": [],
+        "motivo": None,
+    }
+    if n_exc_total == 0:
+        sigilo["motivo"] = "Nenhum questionário foi excluído."
+        return {}, sigilo
+    if n_exc_total < n_min:
+        sigilo["tabela_oculta"] = True
+        sigilo["variaveis_ocultas"] = list(cols_demo)
+        sigilo["motivo"] = (
+            f"Tabela omitida por sigilo: com menos de {n_min} questionários excluídos, "
+            "ela revelaria o perfil de quem foi excluído."
+        )
+        return {}, sigilo
+
+    tabelas = {}
+    for col_d in cols_demo:
+        serie = df_demo_todas[col_d].to_numpy()
+        info_col, segura = {}, True
+        for cat, n_tot in df_demo_todas[col_d].value_counts().items():
+            n_exc = int(np.sum(excl_mask & (serie == cat)))
+            n_ret = int(n_tot) - n_exc
+            if 0 < n_exc < n_min or 0 < n_ret < n_min:
+                segura = False
+                break
+            info_col[str(cat)] = {
+                "n_total": int(n_tot),
+                "n_excluidos": n_exc,
+                "taxa_exclusao": round(n_exc / float(n_tot), 4),
+                "menos_de_minimo": False,
+            }
+        if segura:
+            tabelas[col_d] = info_col
+        else:
+            sigilo["variaveis_ocultas"].append(col_d)
+    if sigilo["variaveis_ocultas"]:
+        sigilo["tabela_oculta"] = not tabelas
+        sigilo["motivo"] = (
+            f"Variáveis omitidas por sigilo (alguma categoria com menos de {n_min} pessoas "
+            "excluídas ou mantidas)."
+        )
+    return tabelas, sigilo
 
 
 # ==============================================================================
@@ -368,6 +553,7 @@ def validar_consistencia_dimensao(df_bloco):
             "n_itens": k,
             "alfa_cronbach": None,
             "correlacao_item_resto_spearman": {},
+            "item_resto_detalhe": {c: {"rho": None, "n": None} for c in cols},
             "itens_alerta_inversao": [],
         }
 
@@ -385,6 +571,7 @@ def validar_consistencia_dimensao(df_bloco):
 
     arr = df_bloco.to_numpy(dtype=float)
     corrs = {}
+    detalhe = {}
     alertas_inv = []
     for i, nome in enumerate(cols):
         x = arr[:, i]
@@ -396,9 +583,13 @@ def validar_consistencia_dimensao(df_bloco):
         if int(np.sum(m)) >= 10 and np.std(x[m]) > 1e-9 and np.std(media_resto[m]) > 1e-9:
             rho, _ = stats.spearmanr(x[m], media_resto[m])
             rho_f = round(float(rho), 4)
+            calculada = True
         else:
             rho_f = 0.0
+            calculada = False
         corrs[nome] = rho_f
+        # Na exportação, correlação que não pôde ser calculada fica vazia (e não zero)
+        detalhe[nome] = {"rho": rho_f if calculada else None, "n": int(np.sum(m))}
         if rho_f < -0.05:
             alertas_inv.append(nome)
 
@@ -406,6 +597,7 @@ def validar_consistencia_dimensao(df_bloco):
         "n_itens": k,
         "alfa_cronbach": alfa,
         "correlacao_item_resto_spearman": corrs,
+        "item_resto_detalhe": detalhe,
         "itens_alerta_inversao": alertas_inv,
     }
 
@@ -515,11 +707,12 @@ def matriz_distancia_arvore(df_escores, info_escala):
     return D2
 
 
-def calcular_consenso_adm(df_notas, indices_pos, mapa_dim_itens, info_escala):
+def calcular_consenso_adm(df_notas, indices_pos, mapa_dim_itens, info_escala, dims_avaliadas=None):
     """
     Mede o consenso interno do grupo pelo Índice de Desvio Médio - AD_M:
     Informa, em PONTOS REAIS da escala (ex.: 0,65 ponto), o quanto os membros do grupo
     desviam da média do próprio grupo. Se AD_M <= número de opções da escala/6, há forte consenso interno.
+    Com dims_avaliadas, as demais dimensões ficam como não avaliadas e fora do desvio médio do grupo.
     """
     corte_adm = float(info_escala["corte_adm_critico"])
     sub = df_notas.iloc[indices_pos]
@@ -527,6 +720,9 @@ def calcular_consenso_adm(df_notas, indices_pos, mapa_dim_itens, info_escala):
     adms = []
 
     for dim, cols in mapa_dim_itens.items():
+        if dims_avaliadas is not None and dim not in dims_avaliadas:
+            por_dim[dim] = {"adm": None, "homogeneo": False, "avaliado": False}
+            continue
         arr = sub[cols].to_numpy(dtype=float)
         adm_itens = []
         for j in range(len(cols)):
@@ -642,9 +838,12 @@ def analisar_demografia_kruskal(escores_media, escores_mediana, df_demo, alpha_s
     """
     Compara as categorias de cada variável demográfica dimensão por dimensão usando
     Kruskal-Wallis (não exige normalidade) e mede o maior contraste via Delta de Cliff.
+    Cada par de categorias recebe o próprio valor-p: Kruskal-Wallis só com as duas categorias,
+    com ajuste de Benjamini-Hochberg sobre todos os pares da análise. O teste geral não muda.
     """
     res = {}
     lista_chaves = []
+    todos_pares = []
 
     for col_d in df_demo.columns:
         res[col_d] = {"impacto_medio_epsilon2": 0.0, "post_hoc": {}}
@@ -653,6 +852,7 @@ def analisar_demografia_kruskal(escores_media, escores_mediana, df_demo, alpha_s
         cats_analise = [c for c, cnt in zip(cats, conts) if cnt >= max(5, n_min_lgpd // 2)]
         cats_lgpd = [c for c, cnt in zip(cats, conts) if cnt >= n_min_lgpd]
         eps_lista = []
+        res[col_d]["fatores_nao_testados"] = []
 
         for dim in escores_media.columns:
             y = escores_media[dim].to_numpy(dtype=float)
@@ -661,7 +861,13 @@ def analisar_demografia_kruskal(escores_media, escores_mediana, df_demo, alpha_s
             yv, gv = y[m], g_serie[m]
             cats_ativas = [c for c in cats_analise if np.sum(gv == c) >= 3]
             if len(cats_ativas) < 2:
+                res[col_d]["fatores_nao_testados"].append(dim)
                 continue
+
+            # Sigilo: se alguma categoria ficou oculta nesta dimensão, as médias visíveis saem com
+            # uma casa decimal, para que a média oculta não seja obtida por subtração do total.
+            tem_oculta = any(0 < int(np.sum((g_serie == c) & ~np.isnan(y))) < n_min_lgpd for c in cats)
+            casas_media = 1 if tem_oculta else 3
 
             try:
                 kw_h, kw_p = stats.kruskal(*[yv[gv == c] for c in cats_ativas])
@@ -672,17 +878,34 @@ def analisar_demografia_kruskal(escores_media, escores_mediana, df_demo, alpha_s
             eps2 = float(kw_h / ((n_t ** 2 - 1.0) / (n_t + 1.0))) if n_t > 2 else 0.0
             eps_lista.append(eps2)
 
-            medias = {str(c): round(float(np.mean(yv[gv == c])), 3) for c in cats_lgpd if np.sum(gv == c) >= n_min_lgpd}
+            medias = {str(c): round(float(np.mean(yv[gv == c])), casas_media) for c in cats_lgpd if np.sum(gv == c) >= n_min_lgpd}
             medianas = {str(c): round(float(np.nanmedian(y_mdn[(~np.isnan(y_mdn)) & (g_serie == c)])), 3) for c in cats_lgpd if np.sum(gv == c) >= n_min_lgpd}
 
             # Calcula Delta de Cliff entre os pares que respeitam o limite LGPD
             pares = []
+            pares_nao_avaliados = []
             for i in range(len(cats_lgpd)):
                 for j in range(i + 1, len(cats_lgpd)):
                     c1, c2 = cats_lgpd[i], cats_lgpd[j]
                     if np.sum(gv == c1) >= n_min_lgpd and np.sum(gv == c2) >= n_min_lgpd:
                         dc, mag = delta_cliff_simples(yv[gv == c1], yv[gv == c2])
-                        pares.append({"par": [str(c1), str(c2)], "delta_cliff": dc, "magnitude": mag})
+                        try:
+                            par_h, par_p = stats.kruskal(yv[gv == c1], yv[gv == c2])
+                        except ValueError:
+                            par_h, par_p = 0.0, 1.0
+                        if not math.isfinite(par_p):
+                            par_h, par_p = 0.0, 1.0
+                        obj_par = {
+                            "par": [str(c1), str(c2)],
+                            "delta_cliff": dc,
+                            "magnitude": mag,
+                            "kw_stat": round(float(par_h), 4),
+                            "p_value": float(par_p),
+                        }
+                        pares.append(obj_par)
+                        todos_pares.append(obj_par)
+                    else:
+                        pares_nao_avaliados.append([str(c1), str(c2)])
 
             res[col_d]["post_hoc"][dim] = {
                 "kw_stat": round(float(kw_h), 4),
@@ -691,7 +914,10 @@ def analisar_demografia_kruskal(escores_media, escores_mediana, df_demo, alpha_s
                 "significativo": bool(kw_p < alpha_sig),
                 "medias": medias,
                 "medianas": medianas,
+                "medias_arredondadas_por_sigilo": tem_oculta,
+                "graus_liberdade": len(cats_ativas) - 1,
                 "comparacoes_pares": pares,
+                "pares_nao_avaliados": pares_nao_avaliados,
             }
             lista_chaves.append((col_d, dim))
 
@@ -703,6 +929,12 @@ def analisar_demografia_kruskal(escores_media, escores_mediana, df_demo, alpha_s
         for (c, d), pb in zip(lista_chaves, p_bh):
             res[c]["post_hoc"][d]["p_bh"] = round(pb, 5)
             res[c]["post_hoc"][d]["significativo"] = bool(pb < alpha_sig)
+
+    if todos_pares:
+        for obj_par, pb in zip(todos_pares, ajuste_fdr_bh([x["p_value"] for x in todos_pares])):
+            obj_par["p_bh"] = round(pb, 5)
+            obj_par["significativo"] = bool(pb < alpha_sig)
+            obj_par["p_value"] = round(obj_par["p_value"], 5)
 
     return res
 
@@ -993,6 +1225,7 @@ def agrupar_percepcoes_pam(df_escores, D_gower, info_escala, k_min, k_max, n_min
         curva.append({
             "k": k,
             "silhueta_media": round(sil_med, 4),
+            "classificacao": classificar_silhueta(sil_med),
             "menor_cluster_n": menor_n,
             "respeita_minimo_lgpd": ok_lgpd,
         })
@@ -1036,6 +1269,28 @@ def cruzar_clusters_com_demografia(rotulos_cluster, df_demo, n_min_lgpd, alpha_s
         p_val, v_cramer, aviso_esp = teste_qui_quadrado_ou_fisher(tab)
         z_hab, s_lin, s_col = residuos_haberman(tab)
 
+        # Sigilo: categorias com menos de n_min_lgpd pessoas são reunidas em uma única coluna
+        # oculta, porque o leitor pode obter a soma delas pela diferença até o total do perfil.
+        tab_todas = pd.crosstab(
+            pd.Series(nomes_c, name="Cluster"), pd.Series(df_demo[col].to_numpy(), name=col)
+        )
+        tot_todas = tab_todas.sum(axis=0)
+        cats_grandes = [c for c in tab_todas.columns if int(tot_todas[c]) >= n_min_lgpd]
+        cats_peq = [c for c in tab_todas.columns if int(tot_todas[c]) < n_min_lgpd]
+        tab_sig = tab_todas[cats_grandes].to_numpy(dtype=float)
+        if cats_peq:
+            tab_sig = np.column_stack([tab_sig, tab_todas[cats_peq].sum(axis=1).to_numpy(dtype=float)])
+        forcar = np.zeros(tab_sig.shape, dtype=bool)
+        if cats_peq:
+            forcar[:, -1] = True
+        forcar[tab_sig.sum(axis=1) < n_min_lgpd, :] = True
+        mask_sig = ocultar_tabela_cruzada(tab_sig, n_min_lgpd, forcar)
+        ocultas = {
+            (str(nc), str(cat)): bool(mask_sig[a, b])
+            for a, nc in enumerate(tab_todas.index)
+            for b, cat in enumerate(cats_grandes)
+        }
+
         contagens_lgpd, residuos_lgpd = {}, {}
         suprimidas = 0
 
@@ -1050,7 +1305,8 @@ def cruzar_clusters_com_demografia(rotulos_cluster, df_demo, n_min_lgpd, alpha_s
                 val_cel = int(tab[i_r, j_c])
                 z_val = float(z_hab[i_r, j_c])
 
-                if (0 < val_cel < n_min_lgpd) or (tot_cat < n_min_lgpd) or (tot_c < n_min_lgpd):
+                oculta = ocultas.get((nc_s, cat_s), True)
+                if oculta:
                     contagens_lgpd[nc_s][cat_s] = None
                     residuos_lgpd[nc_s][cat_s] = None
                     if val_cel > 0:
@@ -1064,8 +1320,8 @@ def cruzar_clusters_com_demografia(rotulos_cluster, df_demo, n_min_lgpd, alpha_s
                     candidatos_marcadores.setdefault(nc_s, []).append({
                         "variavel": col,
                         "categoria": cat_s,
-                        "z_haberman": round(z_val, 3) if val_cel >= n_min_lgpd else None,
-                        "faixa_significancia": f"Concentração acima do esperado ({pct_no_cluster}% do cluster)" if val_cel >= n_min_lgpd else "Concentração significativa (célula < 10 oculta pela LGPD)",
+                        "z_haberman": round(z_val, 3) if not oculta else None,
+                        "faixa_significancia": f"Concentração acima do esperado ({pct_no_cluster}% do cluster)" if not oculta else "Concentração acima do esperado (número de pessoas oculto por sigilo)",
                         "_z": z_val,
                     })
 
@@ -1118,10 +1374,14 @@ def perfilar_e_gerar_ressalvas(
     opcoes,
     silhueta_global=None,
     eh_maioria_referencia=False,
+    dims_arredondar=None,
 ):
     """
     Descreve o grupo na escala original do questionário, avalia consenso interno (AD_M)
     e constrói a lista de RESSALVAS em linguagem clara para o pesquisador/gestor confirmar.
+    Um fator só é avaliado se o grupo (e também o restante, que serve de comparação) tiver
+    pelo menos n_min_fator pessoas com nota válida nele; do contrário, fica "não avaliado",
+    sem nenhum número, e não conta para o indício.
     """
     n_total = len(df_notas)
     n_grp = len(indices_pos)
@@ -1133,7 +1393,18 @@ def perfilar_e_gerar_ressalvas(
     mask_g[indices_pos] = True
     mask_r = ~mask_g
 
-    consenso = calcular_consenso_adm(df_notas, indices_pos, mapa_dim_itens, info_escala)
+    n_min_fator = max(int(opcoes["n_min_fator"]), n_min_lgpd)
+    validos_grp = {d: int(np.sum(~np.isnan(escores_media[d].to_numpy(dtype=float)[mask_g]))) for d in mapa_dim_itens}
+    validos_resto = {d: int(np.sum(~np.isnan(escores_media[d].to_numpy(dtype=float)[mask_r]))) for d in mapa_dim_itens}
+    # Sem divisão (população geral) não há "restante" a exigir
+    dims_avaliadas = {
+        d for d in mapa_dim_itens
+        if validos_grp[d] >= n_min_fator and (not mask_r.any() or validos_resto[d] >= n_min_fator)
+    }
+    dims_nao_avaliadas = [d for d in mapa_dim_itens if d not in dims_avaliadas]
+    dims_arredondar = dims_arredondar or set()
+
+    consenso = calcular_consenso_adm(df_notas, indices_pos, mapa_dim_itens, info_escala, dims_avaliadas)
 
     perfil_dims = {}
     deltas_abs = []
@@ -1144,6 +1415,29 @@ def perfilar_e_gerar_ressalvas(
     dims_divididas = []
 
     for dim, cols in mapa_dim_itens.items():
+        if dim not in dims_avaliadas:
+            quem = "grupo" if validos_grp[dim] < n_min_fator else "restante"
+            perfil_dims[dim] = {
+                "avaliado": False,
+                "motivo_nao_avaliado": (
+                    f"Não avaliado: menos de {n_min_fator} pessoas com nota válida neste fator"
+                    + (" no grupo" if quem == "grupo" else " no restante da organização")
+                ),
+                "n_validos": None,
+                "media_bruta": None,
+                "mediana_bruta": None,
+                "diferenca_mediana_vs_resto": None,
+                "iiq_bruto": None,
+                "pomp_medio": None,
+                "percentual_favoravel": None,
+                "taxa_na_grupo": None,
+                "delta_cliff_vs_resto": None,
+                "magnitude_efeito": "não avaliado",
+                "distinta": False,
+                "concordante": False,
+            }
+            continue
+
         y_med = escores_media[dim].to_numpy(dtype=float)
         y_mdn = escores_mediana[dim].to_numpy(dtype=float)
         y_pomp = escores_pomp[dim].to_numpy(dtype=float)
@@ -1158,10 +1452,6 @@ def perfilar_e_gerar_ressalvas(
         taxa_na_grp = float(np.mean(na_bloco_grp)) if na_bloco_grp.size > 0 else 0.0
         if taxa_na_grp > 0.20:
             dims_alto_na.append(f"{dim} ({taxa_na_grp * 100:.0f}%)")
-
-        if len(g_val) == 0:
-            perfil_dims[dim] = None
-            continue
 
         q25, q75 = np.percentile(g_val, [25, 75])
         mdn_g = float(np.nanmedian(y_mdn[mask_g]))
@@ -1187,14 +1477,20 @@ def perfilar_e_gerar_ressalvas(
         elif distinta:
             dims_divididas.append(f"{dim} (AD_M = {info_adm.get('adm')} pt)")
 
+        # Sigilo: se outro grupo da mesma divisão ficou "não avaliado" neste fator, os valores
+        # que somam para o total saem arredondados, para não permitir a subtração.
+        arred = dim in dims_arredondar
         perfil_dims[dim] = {
-            "media_bruta": round(float(np.mean(g_val)), 3),
+            "avaliado": True,
+            "n_validos": None if arred else int(len(g_val)),
+            "valores_arredondados_por_sigilo": arred,
+            "media_bruta": round(float(np.mean(g_val)), 1 if arred else 3),
             "mediana_bruta": round(mdn_g, 3),
             "diferenca_mediana_vs_resto": dif_mediana,
             "iiq_bruto": round(float(q75 - q25), 3),
-            "pomp_medio": round(float(np.nanmean(y_pomp[mask_g])), 2),
-            "percentual_favoravel": round(pct_fav, 2),
-            "taxa_na_grupo": round(taxa_na_grp, 4),
+            "pomp_medio": round(float(np.nanmean(y_pomp[mask_g])), 0 if arred else 2),
+            "percentual_favoravel": round(pct_fav, 0 if arred else 2),
+            "taxa_na_grupo": round(taxa_na_grp, 2 if arred else 4),
             "delta_cliff_vs_resto": d_cliff,
             "magnitude_efeito": mag,
             "distinta": bool(distinta),
@@ -1222,15 +1518,25 @@ def perfilar_e_gerar_ressalvas(
             f"Efetivo enxuto (n = {n_grp}): confirme se essa percepção se repete em outras edições da pesquisa ou nos comentários abertos."
         )
 
-    if not consenso["consenso_interno_ok"]:
+    if consenso["adm_medio"] is not None and not consenso["consenso_interno_ok"]:
         ressalvas.append(
             f"Dispersão interna elevada (desvio médio AD_M = {consenso['adm_medio']} pt, acima da referência de {consenso['corte_adm_escala']} pt): os integrantes deste grupo divergem bastante entre si."
         )
 
-    corte_sil = float(opcoes.get("corte_silhueta", 0.25))
-    if origem_via == "cluster" and silhueta_global is not None and silhueta_global < corte_sil:
+    if origem_via == "cluster" and silhueta_global is not None:
+        faixa_sil = classificar_silhueta(silhueta_global)["faixa"]
+        if faixa_sil == "sem_estrutura":
+            ressalvas.append(
+                f"Sem estrutura substancial de perfis (Silhueta = {silhueta_global}): os dados formam um degradê contínuo, e não grupos separados."
+            )
+        elif faixa_sil == "fraca":
+            ressalvas.append(
+                f"Estrutura fraca de perfis (Silhueta = {silhueta_global}): a divisão pode ser artificial."
+            )
+
+    if dims_nao_avaliadas:
         ressalvas.append(
-            f"Fronteira suave entre perfis (Silhueta = {silhueta_global}): os dados formam um degradê contínuo de satisfação, e não ilhas rigidamente isoladas."
+            f"Fator(es) não avaliado(s) por haver menos de {n_min_fator} pessoas com nota válida, no grupo ou no restante usado na comparação: {', '.join(dims_nao_avaliadas)}. Não conta(m) para o indício."
         )
 
     if dims_alto_na:
@@ -1243,7 +1549,7 @@ def perfilar_e_gerar_ressalvas(
             f"Grupo diferente do restante, mas dividido internamente em {', '.join(dims_divididas[:3])}: nessa(s) dimensão(ões) não há concordância suficiente para falar em microclima."
         )
 
-    if max_delta < corte_delta:
+    if deltas_abs and max_delta < corte_delta:
         ressalvas.append(
             f"Contraste moderado/baixo frente ao restante do órgão (maior |Delta de Cliff| = {max_delta}, abaixo de {corte_delta})."
         )
@@ -1251,6 +1557,7 @@ def perfilar_e_gerar_ressalvas(
     # Grau do indício (não é diagnóstico). Regra única e explicável:
     #   - grupo com pelo menos n_min_lgpd pessoas;
     #   - pelo menos UMA dimensão em que o grupo seja, ao mesmo tempo,
+    #     avaliável (10 ou mais notas válidas no grupo e no restante),
     #     distinto do restante (|Delta de Cliff| >= corte_delta_cliff) e
     #     concordante por dentro (AD_M da dimensão <= c/6).
     # Clusters de percepção nunca recebem indício de microclima: o algoritmo os forma para
@@ -1265,6 +1572,9 @@ def perfilar_e_gerar_ressalvas(
     elif eh_maioria_referencia:
         grau_evidencia = "Referência institucional (maioria)"
         destaque_microclima = False
+    elif not dims_avaliadas:
+        grau_evidencia = f"Não avaliado (nenhum fator com {n_min_fator} ou mais notas válidas)"
+        destaque_microclima = False
     elif lgpd_ok and efeito_ok and consenso_ok and len(ressalvas) == 0:
         grau_evidencia = "Indício forte de microclima"
         destaque_microclima = True
@@ -1276,11 +1586,13 @@ def perfilar_e_gerar_ressalvas(
         destaque_microclima = False
 
     perfil_resumo = {
-        "max_abs_delta_cliff": max_delta,
-        "delta_cliff_dimensao_chave": round(float(maior_delta_sinal), 4),
+        "max_abs_delta_cliff": max_delta if deltas_abs else None,
+        "delta_cliff_dimensao_chave": round(float(maior_delta_sinal), 4) if deltas_abs else None,
         "dimensao_mais_distintiva": dim_chave,
         "dimensao_maior_contraste_geral": dim_maior_contraste,
-        "delta_cliff_maior_contraste_geral": round(float(delta_maior_contraste), 4),
+        "delta_cliff_maior_contraste_geral": round(float(delta_maior_contraste), 4) if deltas_abs else None,
+        "dimensoes_nao_avaliadas": dims_nao_avaliadas,
+        "n_min_fator": n_min_fator,
         "dimensoes_distintas_e_concordantes": dims_microclima,
         "dimensoes": perfil_dims,
     }
@@ -1294,6 +1606,104 @@ def perfilar_e_gerar_ressalvas(
         "ressalvas": ressalvas,
     }
     return consenso, perfil_resumo, verificacoes
+
+
+def fatores_com_grupo_oculto(lista_indices, escores_media, n_min):
+    """Fatores em que algum grupo da mesma divisão tem de 1 a n_min-1 notas válidas."""
+    ocultos = set()
+    for dim in escores_media.columns:
+        ok = ~np.isnan(escores_media[dim].to_numpy(dtype=float))
+        if any(0 < int(np.sum(ok[idx])) < n_min for idx in lista_indices):
+            ocultos.add(dim)
+    return ocultos
+
+
+def resolver_selecao_fatores(mapa_dim_itens, selecionadas):
+    """
+    Devolve os fatores usados na rodada. Sem seleção, usa todos. Nome desconhecido ou lista
+    vazia geram erro, para que a rodada nunca use fatores diferentes dos que o pesquisador escolheu.
+    """
+    if selecionadas is None:
+        return dict(mapa_dim_itens)
+    if not isinstance(selecionadas, (list, tuple)):
+        raise ValueError("A escolha de fatores deve ser uma lista de nomes.")
+    pedidas = {str(x).strip() for x in selecionadas}
+    if not pedidas:
+        raise ValueError("Nenhum fator foi escolhido. Selecione ao menos um fator para a análise.")
+    desconhecidas = sorted(pedidas - set(mapa_dim_itens))
+    if desconhecidas:
+        raise ValueError(f"Fator(es) escolhido(s) não encontrado(s) na planilha: {', '.join(desconhecidas)}.")
+    return {d: c for d, c in mapa_dim_itens.items() if d in pedidas}
+
+
+def montar_exportacao_completa(kruskal_demo, resumo_dims, psicometria_todas, mapa_todas, itens_excluidos, opcoes):
+    """
+    Resultados completos em linhas simples (uma linha por teste), significativos ou não,
+    prontos para virar planilha: testes gerais, contrastes entre pares e correlação item-resto.
+    """
+    testes, contrastes, item_resto = [], [], []
+    for var, info in kruskal_demo.items():
+        for dim in resumo_dims:
+            st = info["post_hoc"].get(dim)
+            if st is None:
+                testes.append({
+                    "variavel": var, "fator": dim, "avaliado": False,
+                    "kw_stat": None, "graus_liberdade": None, "epsilon2": None,
+                    "p_value": None, "p_bh": None, "significativo": None,
+                })
+                continue
+            testes.append({
+                "variavel": var, "fator": dim, "avaliado": True,
+                "kw_stat": st["kw_stat"], "graus_liberdade": st["graus_liberdade"],
+                "epsilon2": st["epsilon2"], "p_value": st["p_value"], "p_bh": st["p_bh"],
+                "significativo": st["significativo"],
+            })
+            geral = {"teste_geral_p_bh": st["p_bh"], "teste_geral_significativo": st["significativo"]}
+            for cp in st["comparacoes_pares"]:
+                contrastes.append({
+                    "variavel": var, "fator": dim,
+                    "categoria_1": cp["par"][0], "categoria_2": cp["par"][1], "avaliado": True,
+                    "delta_cliff": cp["delta_cliff"], "magnitude": cp["magnitude"],
+                    "kw_stat": cp["kw_stat"], "p_value": cp["p_value"], "p_bh": cp["p_bh"],
+                    "significativo": cp["significativo"], **geral,
+                })
+            for par in st["pares_nao_avaliados"]:
+                contrastes.append({
+                    "variavel": var, "fator": dim,
+                    "categoria_1": par[0], "categoria_2": par[1], "avaliado": False,
+                    "delta_cliff": None, "magnitude": "não avaliado",
+                    "kw_stat": None, "p_value": None, "p_bh": None, "significativo": None, **geral,
+                })
+
+    # Itens e fatores fora da rodada também aparecem, com os valores do questionário completo
+    for dim, cols in mapa_todas.items():
+        ps_rodada = (resumo_dims.get(dim) or {}).get("psicometria")
+        for col in cols:
+            usado = ps_rodada is not None and col not in itens_excluidos
+            ps = ps_rodada if usado else psicometria_todas[dim]
+            det = ps["item_resto_detalhe"].get(col) or {}
+            item_resto.append({
+                "fator": dim, "afirmativa": col, "usado_na_rodada": usado,
+                "correlacao_item_resto": det.get("rho"), "n": det.get("n"),
+                "alfa_cronbach_fator": ps["alfa_cronbach"],
+            })
+
+    avaliados = [c for c in contrastes if c["avaliado"]]
+    return {
+        "testes_gerais": testes,
+        "contrastes": contrastes,
+        "correlacao_item_resto": item_resto,
+        "resumo": {
+            "n_testes_gerais": sum(1 for t in testes if t["avaliado"]),
+            "n_testes_gerais_significativos": sum(1 for t in testes if t["significativo"]),
+            "n_contrastes": len(avaliados),
+            "n_contrastes_significativos": sum(1 for c in avaliados if c["significativo"]),
+            "n_contrastes_nao_avaliados": len(contrastes) - len(avaliados),
+            "alpha_sig": float(opcoes["alpha_sig"]),
+            "ajuste_pares": "Benjamini-Hochberg sobre todos os pares avaliados na rodada",
+            "ajuste_testes_gerais": "Benjamini-Hochberg sobre todos os testes gerais da rodada",
+        },
+    }
 
 
 # ==============================================================================
@@ -1353,29 +1763,10 @@ def executar_fase1_diagnostico(payload_json, faixa_progresso=None):
     tem_minimo = df_notas_todas.notna().sum(axis=1) >= int(opcoes["min_respostas_validas_resp"])
     validos = (taxa_na_total <= float(opcoes["corte_na_resp"])) & tem_minimo
 
-    # Relatório de exclusões por categoria demográfica (sigilo: só categorias com
-    # pelo menos n_min_lgpd pessoas; se excluídos ou retidos ficarem entre 1 e
-    # n_min_lgpd-1, a quantidade e a taxa ficam ocultas).
-    n_min_sig = int(opcoes["n_min_lgpd"])
-    exclusoes_por_categoria = {}
-    excl_mask = ~validos.to_numpy()
-    for col_d in cols_demo:
-        serie_d = df_demo_todas[col_d]
-        info_col = {}
-        for cat, n_cat_tot in serie_d.value_counts().items():
-            if int(n_cat_tot) < n_min_sig:
-                continue
-            n_exc = int(np.sum(excl_mask & (serie_d.to_numpy() == cat)))
-            n_ret_cat = int(n_cat_tot) - n_exc
-            # Oculta se excluídos OU retidos ficarem entre 1 e n_min-1 (evita dedução por subtração)
-            oculto = (0 < n_exc < n_min_sig) or (0 < n_ret_cat < n_min_sig)
-            info_col[str(cat)] = {
-                "n_total": int(n_cat_tot),
-                "n_excluidos": None if oculto else n_exc,
-                "taxa_exclusao": None if oculto else round(n_exc / float(n_cat_tot), 4),
-                "menos_de_minimo": bool(oculto),
-            }
-        exclusoes_por_categoria[col_d] = info_col
+    # Relatório de exclusões por categoria demográfica, com sigilo (ver a função)
+    exclusoes_por_categoria, exclusoes_sigilo = montar_exclusoes_por_categoria(
+        df_demo_todas, ~validos.to_numpy(), cols_demo, int(opcoes["n_min_lgpd"])
+    )
 
     df_notas_ret = df_notas_todas.loc[validos].reset_index(drop=True)
     df_demo_ret = df_demo_todas.loc[validos].reset_index(drop=True)
@@ -1471,6 +1862,7 @@ def executar_fase1_diagnostico(payload_json, faixa_progresso=None):
         "psicometria_dimensoes": psicometria,
         "itens_acima_corte_na": itens_alerta_na,
         "exclusoes_por_categoria": exclusoes_por_categoria,
+        "exclusoes_sigilo": exclusoes_sigilo,
     }
 
     cats_raras = {c: inf["categorias_abaixo_fusao"] for c, inf in auditoria_demo.items() if inf["categorias_abaixo_fusao"]}
@@ -1488,6 +1880,7 @@ def executar_fase1_diagnostico(payload_json, faixa_progresso=None):
         },
         "escala_detectada": info_escala,
         "exclusoes_por_categoria": exclusoes_por_categoria,
+        "exclusoes_sigilo": exclusoes_sigilo,
         "auditoria_demografica": auditoria_demo,
         "auditoria_ausencias": {
             "itens_alerta_excesso_na": itens_alerta_na,
@@ -1547,13 +1940,33 @@ def executar_fase2_agrupamentos(payload_json):
     alpha_sig = float(opcoes["alpha_sig"])
 
     itens_excluidos = set((entrada.get("opcoes") or {}).get("itensExcluidos") or opcoes.get("itensExcluidos") or [])
+    mapa_todas = ESTADO_SESSAO["mapa_dim_itens"]
+    mapa_escolhidas = resolver_selecao_fatores(mapa_todas, opcoes.get("dimensoesSelecionadas"))
     mapa_ativos = {
         dim: [c for c in cols if c not in itens_excluidos]
-        for dim, cols in ESTADO_SESSAO["mapa_dim_itens"].items()
+        for dim, cols in mapa_escolhidas.items()
     }
     mapa_ativos = {d: c for d, c in mapa_ativos.items() if c}
     if not mapa_ativos:
         raise ValueError("Todas as afirmativas foram excluídas. Mantenha ao menos uma dimensão ativa.")
+
+    # Registro da escolha de fatores, para constar no relatório
+    psico_todas = ESTADO_SESSAO["psicometria_dimensoes"]
+    selecao_fatores = {
+        "todos_os_fatores": len(mapa_ativos) == len(mapa_todas),
+        "n_disponiveis": len(mapa_todas),
+        "n_usados": len(mapa_ativos),
+        "usados": list(mapa_ativos.keys()),
+        "nao_usados": [
+            {
+                "fator": d,
+                "motivo": "não escolhido para a rodada" if d not in mapa_escolhidas else "todas as afirmativas retiradas",
+                "alfa_cronbach": psico_todas[d]["alfa_cronbach"],
+            }
+            for d in mapa_todas if d not in mapa_ativos
+        ],
+        "motivo_informado": opcoes.get("motivoSelecaoDimensoes"),
+    }
 
     cols_ativas = [c for cols in mapa_ativos.values() for c in cols]
 
@@ -1593,6 +2006,7 @@ def executar_fase2_agrupamentos(payload_json):
         vm = escores_med[dim].dropna().to_numpy()
         vmd = escores_mdn[dim].dropna().to_numpy()
         q25, q75 = np.percentile(vm, [25, 75]) if len(vm) > 0 else (0.0, 0.0)
+        poucas = 0 < len(vm) < n_min_lgpd
         it_v = df_notas[cols_d].to_numpy(dtype=float)
         it_v = it_v[~np.isnan(it_v)]
         resumo_dims[dim] = {
@@ -1606,6 +2020,11 @@ def executar_fase2_agrupamentos(payload_json):
             # Recalculado só com as afirmativas mantidas (após itensExcluidos)
             "psicometria": validar_consistencia_dimensao(df_notas[cols_d]),
         }
+        # Sigilo: fator respondido por menos de n_min_lgpd pessoas em toda a base
+        if poucas:
+            for campo in ("n_validos", "media", "mediana", "iiq", "pomp", "percentual_favoravel", "concordancia_global"):
+                resumo_dims[dim][campo] = None
+        resumo_dims[dim]["oculto_por_sigilo"] = poucas
 
     emitir_progresso("Executando Via Demográfica (Kruskal-Wallis e Árvore de Decisão)...", 65)
 
@@ -1638,6 +2057,10 @@ def executar_fase2_agrupamentos(payload_json):
     # 1. Síntese das Folhas da Árvore Demográfica (Via 4A)
     folhas_detalhadas = []
     arvore_dividiu = len(folhas_brutas) > 1
+    n_min_fator = max(int(opcoes["n_min_fator"]), n_min_lgpd)
+    arred_folhas = fatores_com_grupo_oculto(
+        [np.array(f["indices_internos"], dtype=int) for f in folhas_brutas], escores_med, n_min_fator
+    )
     for f in folhas_brutas:
         idx_f = np.array(f["indices_internos"], dtype=int)
         prop_f = f["n"] / float(max(n_analise, 1))
@@ -1645,7 +2068,8 @@ def executar_fase2_agrupamentos(payload_json):
 
         cons_f, perf_f, chk_f = perfilar_e_gerar_ressalvas(
             idx_f, "arvore", df_notas, masks_na, escores_med, escores_mdn, escores_pomp,
-            mapa_ativos, info_escala, opcoes, eh_maioria_referencia=eh_maioria
+            mapa_ativos, info_escala, opcoes, eh_maioria_referencia=eh_maioria,
+            dims_arredondar=arred_folhas,
         )
 
         vars_regra = sorted({str(r).split(" ∈ [", 1)[0] for r in (f.get("regras_lista") or [])})
@@ -1679,12 +2103,16 @@ def executar_fase2_agrupamentos(payload_json):
 
     # 2. Síntese dos Clusters de Percepção (Via 4B)
     clusters_detalhados = []
+    arred_clusters = fatores_com_grupo_oculto(
+        [np.where(sol_pam["rotulos"] == c)[0] for c in range(sol_pam["k_otimo"])], escores_med, n_min_fator
+    )
     for cid in range(sol_pam["k_otimo"]):
         idx_c = np.where(sol_pam["rotulos"] == cid)[0]
         nome_c = f"C{cid + 1}"
         cons_c, perf_c, chk_c = perfilar_e_gerar_ressalvas(
             idx_c, "cluster", df_notas, masks_na, escores_med, escores_mdn, escores_pomp,
-            mapa_ativos, info_escala, opcoes, silhueta_global=sol_pam["silhueta_media"]
+            mapa_ativos, info_escala, opcoes, silhueta_global=sol_pam["silhueta_media"],
+            dims_arredondar=arred_clusters,
         )
         marcadores = marcadores_clusters.get(nome_c, [])
 
@@ -1701,6 +2129,7 @@ def executar_fase2_agrupamentos(payload_json):
             "n": int(len(idx_c)),
             "percentual_amostra": round((len(idx_c) / float(max(n_analise, 1))) * 100.0, 2),
             "silhueta_media_cluster": round(float(np.mean(sol_pam["silhueta_individual"][idx_c])), 4) if len(idx_c) > 0 else 0.0,
+            "silhueta_classificacao": classificar_silhueta(float(np.mean(sol_pam["silhueta_individual"][idx_c])) if len(idx_c) > 0 else None),
             "marcadores_demograficos_super_representados": marcadores,
             "concordancia": cons_c,
             "perfil": perf_c,
@@ -1715,7 +2144,7 @@ def executar_fase2_agrupamentos(payload_json):
     # Confirmação cruzada entre as vias (substitui o índice de Rand):
     # para cada grupo da árvore, o resíduo de Haberman mostra em quais perfis de percepção
     # ele aparece MAIS do que o esperado ao acaso (z >= 1,96). Células com menos de
-    # n_min_lgpd pessoas ficam ocultas.
+    # n_min_lgpd pessoas ficam ocultas, junto com as que permitiriam deduzi-las por subtração.
     tab_df = pd.crosstab(
         pd.Series(rotulos_folha, name="Folha"),
         pd.Series([f"C{c + 1}" for c in sol_pam["rotulos"]], name="Cluster"),
@@ -1723,12 +2152,13 @@ def executar_fase2_agrupamentos(payload_json):
     tab_np = tab_df.to_numpy(dtype=float)
     p_vias, v_vias, aviso_vias = teste_qui_quadrado_ou_fisher(tab_np) if arvore_dividiu else (1.0, 0.0, False)
     z_vias, _, _ = residuos_haberman(tab_np) if tab_np.size else (np.zeros_like(tab_np), None, None)
+    mask_vias = ocultar_tabela_cruzada(tab_np, n_min_lgpd, np.tile(tab_np.sum(axis=0) < n_min_lgpd, (tab_np.shape[0], 1)))
     tab_vias = {
         str(col_c): {
-            str(idx_f): (None if 0 < int(v) < n_min_lgpd else int(v))
-            for idx_f, v in tab_df[col_c].items()
+            str(idx_f): (None if mask_vias[i_f, j_c] else int(tab_np[i_f, j_c]))
+            for i_f, idx_f in enumerate(tab_df.index)
         }
-        for col_c in tab_df.columns
+        for j_c, col_c in enumerate(tab_df.columns)
     }
     residuos_vias = {}
     concentracoes_vias = {}
@@ -1738,11 +2168,40 @@ def executar_fase2_agrupamentos(payload_json):
         for j_c, cl in enumerate(tab_df.columns):
             v_cel = int(tab_np[i_f, j_c])
             z_v = float(z_vias[i_f, j_c])
-            oculto = 0 < v_cel < n_min_lgpd
+            oculto = bool(mask_vias[i_f, j_c])
             residuos_vias[str(fol)][str(cl)] = None if oculto else round(z_v, 3)
-            if arvore_dividiu and not oculto and z_v >= 1.96:
-                lista_conc.append({"perfil_percepcao": str(cl), "z_haberman": round(z_v, 3), "n": v_cel})
-        concentracoes_vias[str(fol)] = sorted(lista_conc, key=lambda x: -x["z_haberman"])
+            # A concentração é informada mesmo com a célula oculta, mas sem o z e sem o número de pessoas
+            if arvore_dividiu and z_v >= 1.96 and tab_np[:, j_c].sum() >= n_min_lgpd:
+                lista_conc.append({
+                    "perfil_percepcao": str(cl),
+                    "z_haberman": None if oculto else round(z_v, 3),
+                    "n": None if oculto else v_cel,
+                    "oculto_por_sigilo": oculto,
+                    "_z": z_v,
+                })
+        lista_conc.sort(key=lambda x: -x["_z"])
+        concentracoes_vias[str(fol)] = [{k: v for k, v in x.items() if k != "_z"} for x in lista_conc]
+
+    # Contagens demográficas da base analisada (não da base bruta: a diferença entre as duas
+    # revelaria o perfil dos excluídos), com sigilo contra dedução pelo total.
+    auditoria_demo_final = {}
+    for col_d in df_demo.columns:
+        conts_d = {str(k): int(v) for k, v in df_demo[col_d].value_counts().items()}
+        auditoria_demo_final[col_d] = {
+            "contagens": ocultar_contagens(conts_d, n_min_lgpd),
+            "n_categorias": len(conts_d),
+            "categorias_abaixo_fusao": [k for k, c in conts_d.items() if c < int(opcoes["n_min_fusao_demo"])],
+            "categorias_alerta_lgpd": [k for k, c in conts_d.items() if int(opcoes["n_min_fusao_demo"]) <= c < n_min_lgpd],
+        }
+
+    auditoria_itens_final = {
+        col: {**inf, "usado_na_rodada": col in set(cols_ativas)}
+        for col, inf in ESTADO_SESSAO["auditoria_itens"].items()
+    }
+
+    exportacao = montar_exportacao_completa(
+        kruskal_demo, resumo_dims, psico_todas, mapa_todas, itens_excluidos, opcoes
+    )
 
     # Microdados individuais NÃO são exportados: a combinação das variáveis demográficas
     # com as notas pode identificar pessoas, mesmo com categorias suprimidas uma a uma.
@@ -1750,11 +2209,12 @@ def executar_fase2_agrupamentos(payload_json):
 
     resultado_final = {
         "meta": {
-            "versao_motor": "4.1.8-enxuto-didatico",
+            "versao_motor": "4.2.0",
             "n_bruto": ESTADO_SESSAO["n_bruto"],
             "n_valido_analise": n_analise,
             "escala": info_escala,
             "itens_excluidos_agrupamento": sorted(list(itens_excluidos)),
+            "selecao_fatores": selecao_fatores,
             "microdados_incluidos": False,
             "aviso_base_grande": (
                 f"Base com {n_analise} respondentes: no navegador o processamento pode levar vários "
@@ -1778,10 +2238,11 @@ def executar_fase2_agrupamentos(payload_json):
             "dimensoes": resumo_dims,
         },
         "auditoria_qualidade": {
-            "demografia": ESTADO_SESSAO["auditoria_demo"],
+            "demografia": auditoria_demo_final,
             "ausencias_associadas_demografia": ESTADO_SESSAO["associacoes_ausencia"],
-            "itens": ESTADO_SESSAO["auditoria_itens"],
+            "itens": auditoria_itens_final,
             "exclusoes_por_categoria": ESTADO_SESSAO.get("exclusoes_por_categoria", {}),
+            "exclusoes_sigilo": ESTADO_SESSAO.get("exclusoes_sigilo"),
             "corte_na_resp": float(opcoes["corte_na_resp"]),
         },
         "demografia": kruskal_demo,
@@ -1793,6 +2254,7 @@ def executar_fase2_agrupamentos(payload_json):
             "nivel": {
                 "k_otimo": sol_pam["k_otimo"],
                 "silhueta_media": sol_pam["silhueta_media"],
+                "silhueta_classificacao": classificar_silhueta(sol_pam["silhueta_media"]),
                 "curva_selecao_k": sol_pam["curva_selecao_k"],
                 "clusters": clusters_detalhados,
                 "cruzamento_demografico": cruzamento_clusters,
@@ -1811,6 +2273,7 @@ def executar_fase2_agrupamentos(payload_json):
                 "adm_max_escala": consenso_inst["corte_adm_escala"],
                 "delta_cliff_min": float(opcoes["corte_delta_cliff"]),
                 "n_min_lgpd": n_min_lgpd,
+                "n_min_fator": n_min_fator,
                 "corte_silhueta": float(opcoes.get("corte_silhueta", 0.25)),
                 "concordancia_obrigatoria": True,
                 "clusters_entram_como_microclima": False,
@@ -1819,6 +2282,7 @@ def executar_fase2_agrupamentos(payload_json):
             "climas_de_grupo_homologados": microclimas_destaque,
             "grupos_candidatos_rejeitados": outros_grupos,
         },
+        "exportacao_completa": exportacao,
         "dados_com_clusters": microdados,
     }
     return json.dumps(sanitizar_json(resultado_final))

@@ -27,6 +27,46 @@ const PARAMETROS_METODOLOGICOS_PADRAO = {
   n_perm: 1999,
 };
 
+const ALFA_MINIMO = 0.7;
+
+const normalizarNome = (texto) =>
+  String(texto || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+/**
+ * Atalhos de escolha de fatores. Cada um devolve os fatores que ficam FORA da rodada;
+ * só aparece na tela quando há algum fator correspondente na base.
+ */
+const ATALHOS_FATORES = [
+  {
+    id: 'sem-carreira-politica',
+    rotulo: 'Sem Carreira e Política de Gestão de Pessoas',
+    motivo: 'Rodada sem os fatores Carreira e Política de Gestão de Pessoas.',
+    retirar: (fatores) =>
+      fatores.filter(({ nome }) =>
+        ['carreira', 'politica de gestao'].some((p) => normalizarNome(nome).startsWith(p))
+      ),
+  },
+  {
+    id: 'alfa-minimo',
+    rotulo: 'Sem fatores com alfa abaixo de 0,70',
+    motivo: 'Rodada sem os fatores com alfa de Cronbach abaixo de 0,70.',
+    retirar: (fatores) =>
+      fatores.filter(({ alfa }) => alfa !== null && alfa !== undefined && alfa < ALFA_MINIMO),
+  },
+  {
+    id: 'fatores-comuns',
+    rotulo: 'Só os fatores comuns (sem Ambiente e Condições de Trabalho)',
+    motivo:
+      'Rodada só com os fatores comuns às edições (sem Ambiente e Condições de Trabalho).',
+    retirar: (fatores) =>
+      fatores.filter(({ nome }) => normalizarNome(nome).startsWith('ambiente e condicoes')),
+  },
+];
+
 const parseInteiroSeguro = (valor, padrao) => {
   if (valor === '' || valor === null || valor === undefined) return padrao;
   const num = Number(valor);
@@ -143,7 +183,7 @@ export default function Processamento() {
   const [nBaseProcessamento, setNBaseProcessamento] = useState(null);
   const [motorAquecido, setMotorAquecido] = useState(false);
 
-  // Escolhas metodológicas enxutas (worker 4.1.5)
+  // Escolhas metodológicas enxutas (worker 4.2)
   const [metodoMedia, setMetodoMedia] = useState('respondente');
   const [metodoPercentual, setMetodoPercentual] = useState('pomp');
   const [mostrarAvancado, setMostrarAvancado] = useState(false);
@@ -154,6 +194,9 @@ export default function Processamento() {
   const [itensExcluidos, setItensExcluidos] = useState([]);
   const [itensInvertidosExtras, setItensInvertidosExtras] = useState([]);
   const [fusoesDemograficas, setFusoesDemograficas] = useState({});
+  // Fatores retirados desta rodada (vazio = todos os fatores entram)
+  const [fatoresRetirados, setFatoresRetirados] = useState([]);
+  const [motivoFatores, setMotivoFatores] = useState('');
 
   useEffect(() => {
     return () => {
@@ -255,6 +298,8 @@ export default function Processamento() {
     setItensExcluidos([]);
     setItensInvertidosExtras([]);
     setFusoesDemograficas({});
+    setFatoresRetirados([]);
+    setMotivoFatores('');
 
     setFase(procSalvo?.resultadosGerais ? 'concluido' : 'preparacao');
   };
@@ -293,6 +338,8 @@ export default function Processamento() {
         setItensExcluidos([]);
         setItensInvertidosExtras([]);
         setFusoesDemograficas({});
+        setFatoresRetirados([]);
+        setMotivoFatores('');
         setFase('diagnostico');
       } else if (type === 'ERRO') {
         sessaoPythonAtivaRef.current = false;
@@ -338,6 +385,9 @@ export default function Processamento() {
     // A escala vem sempre da Categorização (obrigatória); não é ajustada na pausa.
     const escalaConfigFinal = escalaOriginal;
 
+    const fatoresDaBase = Object.keys(diagnostico?.psicometria_dimensoes || {});
+    const usaSelecao = !modoDireto && fatoresRetirados.length > 0;
+
     const opcoesConsolidadas = {
       metodoMedia,
       metodoPercentual,
@@ -346,6 +396,11 @@ export default function Processamento() {
       itensExcluidos: modoDireto ? [] : itensExcluidos,
       itensInvertidosExtras: modoDireto ? [] : itensInvertidosExtras,
       fusoesDemograficas: modoDireto ? {} : fusoesDemograficas,
+      // null = todos os fatores; a escolha fica registrada no relatório
+      dimensoesSelecionadas: usaSelecao
+        ? fatoresDaBase.filter((f) => !fatoresRetirados.includes(f))
+        : null,
+      motivoSelecaoDimensoes: usaSelecao ? motivoFatores.trim() || null : null,
       // Perfis de percepção são exploratórios: número de perfis sempre automático (silhueta)
       kForcadoNivel: null,
     };
@@ -417,6 +472,12 @@ export default function Processamento() {
       if (!excluir && jaEsta) return prev.filter((i) => i !== item);
       return prev;
     });
+  };
+
+  const alternarFator = (fator) => {
+    setFatoresRetirados((prev) =>
+      prev.includes(fator) ? prev.filter((f) => f !== fator) : [...prev, fator]
+    );
   };
 
   const definirInversaoExtra = (item, inverter) => {
@@ -551,6 +612,18 @@ export default function Processamento() {
   const qtdAlfaBaixo = Object.values(diagnostico?.psicometria_dimensoes || {}).filter(
     (ps) => ps?.alfa_cronbach !== null && ps?.alfa_cronbach !== undefined && ps.alfa_cronbach < 0.7
   ).length;
+  const fatoresDisponiveis = Object.entries(diagnostico?.psicometria_dimensoes || {}).map(
+    ([nome, ps]) => ({ nome, alfa: ps?.alfa_cronbach, nItens: ps?.n_itens })
+  );
+  const qtdFatoresUsados = fatoresDisponiveis.length - fatoresRetirados.length;
+  const atalhosDisponiveis = ATALHOS_FATORES.map((atalho) => ({
+    ...atalho,
+    nomes: atalho.retirar(fatoresDisponiveis).map((f) => f.nome),
+  })).filter((atalho) => atalho.nomes.length > 0 && atalho.nomes.length < fatoresDisponiveis.length);
+  const mesmosRetirados = (nomes) =>
+    nomes.length === fatoresRetirados.length && nomes.every((n) => fatoresRetirados.includes(n));
+
+  const exclusoesSigilo = diagnostico?.exclusoes_sigilo || null;
   const categoriasExclusao = Object.values(diagnostico?.exclusoes_por_categoria || {}).flatMap(
     (cats) => Object.values(cats || {})
   );
@@ -600,7 +673,7 @@ export default function Processamento() {
               <span>{datasetAtivo.nome}</span>
             </h1>
             <p className="text-xs text-gray-500 mt-0.5">
-              Motor Estatístico Enxuto (Pyodide v4.0) •{' '}
+              Motor Estatístico 4.2 •{' '}
               {motorAquecido ? 'Pronto em memória' : 'Inicializando ambiente...'}
             </p>
           </div>
@@ -661,7 +734,7 @@ export default function Processamento() {
         <div className="space-y-6">
           <CartaoSecao
             titulo="Opções de Cálculo e Governança"
-            subtitulo="O consenso interno é medido diretamente em pontos da escala pelo Desvio Médio (AD_M ≤ Amplitude/6), acompanhado de painel de ressalvas."
+            subtitulo="O consenso interno é medido diretamente em pontos da escala pelo Desvio Médio (AD_M ≤ número de opções da escala ÷ 6), acompanhado de painel de ressalvas."
           >
             <div className="divide-y divide-gray-200/70">
               <LinhaOpcaoSegmentada
@@ -1058,6 +1131,101 @@ export default function Processamento() {
             </CartaoSecao>
           )}
 
+          {/* Escolha dos fatores da rodada (testes, árvore, perfis e índice geral) */}
+          {fatoresDisponiveis.length > 1 && (
+            <CartaoSecao
+              titulo={`Fatores desta Rodada (${qtdFatoresUsados} de ${fatoresDisponiveis.length})`}
+              subtitulo="Vale para os testes, a árvore, os perfis de percepção e o índice geral. A escolha fica registrada em Resultados, no PDF e na planilha."
+            >
+              <div className="space-y-4">
+                <div role="group" aria-label="Atalhos de escolha de fatores" className="flex flex-wrap gap-2">
+                  {[{ id: 'todos', rotulo: 'Todos os fatores', motivo: '', nomes: [] }, ...atalhosDisponiveis].map(
+                    (atalho) => {
+                      const ativo = mesmosRetirados(atalho.nomes);
+                      return (
+                        <button
+                          key={atalho.id}
+                          type="button"
+                          aria-pressed={ativo}
+                          onClick={() => {
+                            setFatoresRetirados(atalho.nomes);
+                            setMotivoFatores(atalho.motivo);
+                          }}
+                          className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 ${
+                            ativo
+                              ? 'bg-sky-800 text-white border-sky-800'
+                              : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                          }`}
+                        >
+                          {atalho.rotulo}
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+
+                <fieldset>
+                  <legend className="text-xs font-semibold text-gray-700 mb-2">
+                    Marque os fatores que entram na análise
+                  </legend>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
+                    {fatoresDisponiveis.map(({ nome, alfa }) => (
+                      <label
+                        key={nome}
+                        className="flex items-start gap-2 py-1 text-sm text-gray-800 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={!fatoresRetirados.includes(nome)}
+                          onChange={() => alternarFator(nome)}
+                          className="mt-0.5 h-4 w-4 accent-sky-800 focus:ring-2 focus:ring-sky-400"
+                        />
+                        <span>
+                          {nome}{' '}
+                          <span className="text-xs text-gray-500">
+                            (alfa {alfa ?? 'não calculado'}
+                            {alfa !== null && alfa !== undefined && alfa < ALFA_MINIMO
+                              ? ', abaixo de 0,70'
+                              : ''}
+                            )
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+
+                {qtdFatoresUsados === 0 && (
+                  <p role="alert" className="text-xs font-semibold text-gray-900">
+                    Marque ao menos um fator para seguir ao Passo 2.
+                  </p>
+                )}
+
+                {fatoresRetirados.length > 0 && (
+                  <div>
+                    <label
+                      htmlFor="motivo-fatores"
+                      className="block text-xs font-semibold text-gray-700 mb-1"
+                    >
+                      Motivo da escolha (opcional, aparece no relatório)
+                    </label>
+                    <input
+                      id="motivo-fatores"
+                      type="text"
+                      value={motivoFatores}
+                      onChange={(e) => setMotivoFatores(e.target.value)}
+                      className="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-400 outline-none"
+                    />
+                    <p className="text-[11px] text-gray-500 mt-1">
+                      A exclusão por excesso de NA continua calculada sobre o questionário inteiro,
+                      para que as rodadas partam da mesma base.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </CartaoSecao>
+          )}
+
           {/* =============== INFORMAÇÕES PARA CONSULTA (recolhidas) =============== */}
           <section
             aria-labelledby="titulo-info-consulta"
@@ -1127,6 +1295,15 @@ export default function Processamento() {
                 </div>
               </details>
 
+              {exclusoesSigilo?.n_excluidos_total > 0 && exclusoesSigilo.motivo && (
+                <p role="note" className="px-5 py-3 text-xs text-gray-600">
+                  <strong>Respondentes excluídos por categoria.</strong> {exclusoesSigilo.motivo}
+                  {!exclusoesSigilo.tabela_oculta && exclusoesSigilo.variaveis_ocultas?.length > 0
+                    ? ` Variáveis: ${exclusoesSigilo.variaveis_ocultas.join(', ')}.`
+                    : ''}
+                </p>
+              )}
+
               {qtdCategoriasExclusao > 0 && (
                 <details className="group">
                   <summary className={classeResumoInfo}>
@@ -1136,9 +1313,8 @@ export default function Processamento() {
                   <div className="px-5 pb-4 overflow-x-auto">
                     <table className="w-full text-xs text-left">
                       <caption className="text-left text-xs font-semibold text-gray-800 pb-2">
-                        Respondentes excluídos por categoria (categorias com ao menos{' '}
-                        {parametros.n_min_lgpd} pessoas; quantidades de 1 a{' '}
-                        {parametros.n_min_lgpd - 1} ficam ocultas por sigilo)
+                        Respondentes excluídos por categoria (só aparecem variáveis em que nenhuma
+                        quantidade precisa ser ocultada por sigilo)
                       </caption>
                       <thead className="bg-gray-50 text-gray-600 uppercase border-y border-gray-200">
                         <tr>
@@ -1265,7 +1441,8 @@ export default function Processamento() {
               <button
                 type="button"
                 onClick={() => iniciarFase2Agrupamentos(false)}
-                className="px-6 py-2.5 bg-sky-800 text-white font-bold rounded-lg hover:bg-sky-900 transition-colors inline-flex items-center gap-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-sky-400"
+                disabled={fatoresDisponiveis.length > 0 && qtdFatoresUsados === 0}
+                className="px-6 py-2.5 bg-sky-800 text-white font-bold rounded-lg hover:bg-sky-900 disabled:opacity-60 disabled:cursor-not-allowed transition-colors inline-flex items-center gap-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-sky-400"
               >
                 <Play size={18} aria-hidden="true" />
                 <span>Passo 2: Identificar Indícios de Microclima</span>
@@ -1276,7 +1453,7 @@ export default function Processamento() {
       )}
 
       {/* =====================================================================
-          FASE: CONCLUÍDO (RESUMO ALINHADO AO MOTOR 4.1.5)
+          FASE: CONCLUÍDO (RESUMO ALINHADO AO MOTOR 4.2)
       ===================================================================== */}
       {fase === 'concluido' && resFinal && (
         <div className="bg-white p-8 rounded-xl border border-gray-200 shadow-sm space-y-6 text-center">
@@ -1292,6 +1469,13 @@ export default function Processamento() {
               Escala {resFinal.meta?.escala?.min} a {resFinal.meta?.escala?.max} •{' '}
               {resFinal.meta?.n_valido_analise} respondentes analisados na escala original
             </p>
+            {resFinal.meta?.selecao_fatores && !resFinal.meta.selecao_fatores.todos_os_fatores && (
+              <p className="text-xs text-gray-600 mt-1">
+                Rodada com {resFinal.meta.selecao_fatores.n_usados} de{' '}
+                {resFinal.meta.selecao_fatores.n_disponiveis} fatores. Fora da rodada:{' '}
+                {resFinal.meta.selecao_fatores.nao_usados.map((f) => f.fator).join(', ')}.
+              </p>
+            )}
             {resFinal.meta?.aviso_base_grande && (
               <p
                 role="note"
@@ -1336,6 +1520,8 @@ export default function Processamento() {
               </p>
               <p className="text-xs text-gray-500 mt-0.5">
                 Silhueta média: {resFinal.via_nao_supervisionada_4b?.nivel?.silhueta_media}
+                {resFinal.via_nao_supervisionada_4b?.nivel?.silhueta_classificacao &&
+                  ` (${resFinal.via_nao_supervisionada_4b.nivel.silhueta_classificacao.rotulo})`}
               </p>
             </div>
 

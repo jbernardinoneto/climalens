@@ -65,11 +65,15 @@ function formatarSinal(valor, casas = 2) {
 
 const formatarPct = (valor) => `${((valor || 0) * 100).toFixed(1)}%`;
 
-function interpretarSilhueta(valor) {
+/** Mesmas faixas do worker; usada quando o resultado foi gerado por uma versão anterior. */
+function rotuloSilhueta(valor, classificacao) {
+  if (classificacao?.rotulo) return classificacao.rotulo;
   if (valor === null || valor === undefined) return 'Não calculada';
-  if (valor >= 0.5) return 'Separação forte (fronteiras bem nítidas)';
-  if (valor >= 0.25) return 'Separação moderada (perfis distinguíveis)';
-  return 'Fronteira suave (degradê contínuo de percepção)';
+  const v = Math.round(Number(valor) * 100) / 100;
+  if (v >= 0.71) return 'Estrutura forte';
+  if (v >= 0.51) return 'Estrutura razoável';
+  if (v >= 0.26) return 'Estrutura fraca, pode ser artificial';
+  return 'Sem estrutura substancial';
 }
 
 function descreverGrupo(grupo) {
@@ -331,7 +335,9 @@ function DetalheGrupo({ grupo, cor, corInstituicao, dimensoes, dimsGeral, escala
   const ressalvas = ressalvasDoGrupo(grupo);
   const distintas = perfil.dimensoes_distintas_e_concordantes || [];
   const dimsComDados = dimensoes.filter((dim) => perfil.dimensoes?.[dim]);
-  const dadosRadar = dimsComDados.map((dim) => ({
+  // Fator não avaliado aparece na tabela, mas não no radar
+  const dimsAvaliadas = dimsComDados.filter((dim) => perfil.dimensoes[dim].avaliado !== false);
+  const dadosRadar = dimsAvaliadas.map((dim) => ({
     dimensao: dim,
     Grupo: perfil.dimensoes[dim].media_bruta,
     Instituicao: dimsGeral[dim]?.media,
@@ -442,14 +448,27 @@ function DetalheGrupo({ grupo, cor, corInstituicao, dimensoes, dimsGeral, escala
         linhas={dimsComDados.map((dim) => {
           const p = perfil.dimensoes[dim];
           const adm = grupo.concordancia?.por_dimensao?.[dim]?.adm;
+          if (p.avaliado === false) {
+            return [
+              dim,
+              '—',
+              '—',
+              formatarNumero(dimsGeral[dim]?.media),
+              '—',
+              '—',
+              '—',
+              'Não avaliado',
+            ];
+          }
+          const arred = p.valores_arredondados_por_sigilo;
           let situacao = '—';
           if (p.distinta) situacao = p.concordante ? 'Sim' : 'Distinta, mas dividida';
           return [
             dim,
             `${formatarNumero(p.mediana_bruta)} (${formatarSinal(p.diferenca_mediana_vs_resto ?? 0)})`,
-            formatarNumero(p.media_bruta),
+            formatarNumero(p.media_bruta, arred ? 1 : 2),
             formatarNumero(dimsGeral[dim]?.media),
-            `${formatarNumero(p.percentual_favoravel, 1)}%`,
+            `${formatarNumero(p.percentual_favoravel, arred ? 0 : 1)}%`,
             formatarNumero(adm),
             `${formatarSinal(p.delta_cliff_vs_resto)} (${p.magnitude_efeito || '—'})`,
             situacao,
@@ -581,6 +600,9 @@ function SecaoGeral({ resultados, dimensoes, escala, cores }) {
         ]}
         linhas={dimensoes.map((dim) => {
           const d = dims[dim] || {};
+          if (d.oculto_por_sigilo) {
+            return [dim, 'oculto', '—', '—', '—', '—', '—', ouTraco(d.psicometria?.alfa_cronbach)];
+          }
           return [
             dim,
             ouTraco(d.n_validos),
@@ -610,9 +632,11 @@ function BlocoVariavel({ primeira, variavel, info, dimensoes, escala, cores }) {
     .flatMap(([dim, st]) =>
       (st.comparacoes_pares || [])
         .filter((cp) => Math.abs(cp.delta_cliff || 0) >= 0.15)
-        .map((cp) => ({ ...cp, dimensao: dim, p: st.p_bh ?? st.p_value }))
+        .map((cp) => ({ ...cp, dimensao: dim, pGeral: st.p_bh ?? st.p_value }))
     )
     .sort((a, b) => Math.abs(b.delta_cliff) - Math.abs(a.delta_cliff));
+
+  const temMediaArredondada = Object.values(postHoc).some((st) => st.medias_arredondadas_por_sigilo);
 
   return (
     <article className={primeira ? 'space-y-3 pt-3 border-t border-gray-300' : 'nova-pagina space-y-3'}>
@@ -667,19 +691,53 @@ function BlocoVariavel({ primeira, variavel, info, dimensoes, escala, cores }) {
             linhas={categorias}
             colunas={dimensoes}
             valor={(cat, dim) =>
-              `${formatarNumero(postHoc[dim]?.medianas?.[cat])}\u00a0(${formatarNumero(postHoc[dim]?.medias?.[cat])})`
+              `${formatarNumero(postHoc[dim]?.medianas?.[cat])}\u00a0(${formatarNumero(postHoc[dim]?.medias?.[cat], postHoc[dim]?.medias_arredondadas_por_sigilo ? 1 : 2)})`
             }
           />
+          {temMediaArredondada && (
+            <Nota>
+              Onde há categoria oculta por sigilo, as médias aparecem com uma casa decimal.
+            </Nota>
+          )}
         </>
       )}
 
       <h4 className="text-xs font-semibold text-gray-700">
-        Contrastes significativos entre categorias de {variavel}
+        Teste geral por dimensão (Kruskal-Wallis)
       </h4>
+      <Tabela
+        legenda={`Kruskal-Wallis e épsilon-quadrado de cada dimensão para ${variavel}`}
+        colunas={[
+          { titulo: 'Dimensão', largura: '40%' },
+          { titulo: 'ε²', alinhar: 'right' },
+          { titulo: 'p', alinhar: 'right' },
+          { titulo: 'p ajustado', alinhar: 'right' },
+          { titulo: 'Significativo', alinhar: 'center' },
+        ]}
+        linhas={dimensoes.map((dim) => {
+          const st = postHoc[dim];
+          if (!st) return [dim, '—', '—', '—', 'Não avaliado'];
+          return [
+            dim,
+            formatarNumero(st.epsilon2, 3),
+            formatarP(st.p_value),
+            formatarP(st.p_bh ?? st.p_value),
+            st.significativo ? 'Sim' : 'Não',
+          ];
+        })}
+      />
+
+      <h4 className="text-xs font-semibold text-gray-700">
+        Contrastes entre categorias de {variavel}
+      </h4>
+      <Nota>
+        Pares com |δ| ≥ 0,15 nas dimensões em que o teste geral foi significativo. O p do par compara só
+        as duas categorias, ajustado sobre todos os pares da rodada. Os demais contrastes estão na
+        planilha de resultados completos.
+      </Nota>
       {contrastes.length === 0 ? (
         <Nota>
-          Nenhuma diferença estatisticamente significativa (após controle de falsos positivos) foi
-          encontrada entre as categorias desta variável.
+          Nenhum par atende a esses critérios nesta variável.
         </Nota>
       ) : (
         <>
@@ -689,12 +747,16 @@ function BlocoVariavel({ primeira, variavel, info, dimensoes, escala, cores }) {
               {contrastes.length}.
             </Nota>
           )}
+          {contrastes.slice(0, LIMITE_CONTRASTES).some((c) => c.significativo === false) && (
+            <Nota>n. s.: par não significativo.</Nota>
+          )}
           <Tabela
             legenda={`Maiores contrastes entre categorias de ${variavel}`}
             colunas={[
               { titulo: 'Dimensão', largura: '24%' },
-              { titulo: 'Comparação', largura: '34%' },
-              { titulo: 'p (Kruskal FDR)', alinhar: 'right' },
+              { titulo: 'Comparação', largura: '30%' },
+              { titulo: 'p do teste geral', alinhar: 'right' },
+              { titulo: 'p do par', alinhar: 'right' },
               { titulo: 'Delta de Cliff', alinhar: 'right' },
               { titulo: 'Tamanho', alinhar: 'center' },
             ]}
@@ -703,7 +765,8 @@ function BlocoVariavel({ primeira, variavel, info, dimensoes, escala, cores }) {
               .map((c) => [
                 c.dimensao,
                 (c.par || []).join(' vs. '),
-                formatarP(c.p),
+                formatarP(c.pGeral),
+                `${formatarP(c.p_bh)}${c.significativo === false ? ' (n. s.)' : ''}`,
                 `${c.delta_cliff > 0 ? '+' : ''}${c.delta_cliff}`,
                 ouTraco(c.magnitude),
               ])}
@@ -758,7 +821,7 @@ function SecaoPerfis({ resultados, dimensoes, escala, cores }) {
           ['Número de perfis (k)', ouTraco(bloco.k_otimo)],
           [
             'Silhueta média',
-            `${ouTraco(bloco.silhueta_media)}: ${interpretarSilhueta(bloco.silhueta_media)}`,
+            `${ouTraco(bloco.silhueta_media)}: ${rotuloSilhueta(bloco.silhueta_media, bloco.silhueta_classificacao)}`,
           ],
           ...((bloco.curva_selecao_k || []).length > 0
             ? [
@@ -870,6 +933,8 @@ function SecaoPerfis({ resultados, dimensoes, escala, cores }) {
               }. `}
             Cada célula mostra o número de pessoas e o resíduo de Haberman (z). O sinal ▲ marca z
             igual ou maior que 1,96: o grupo aparece naquele perfil mais do que o esperado ao acaso.
+            Células ocultas não têm necessariamente poucas pessoas: algumas são ocultadas só para
+            impedir a dedução das demais.
           </Nota>
           <Tabela
             legenda="Número de pessoas e resíduo de Haberman de cada grupo da árvore em cada perfil"
@@ -883,12 +948,16 @@ function SecaoPerfis({ resultados, dimensoes, escala, cores }) {
               ...colunasVias.map((c) => {
                 const n = tabVias[c]?.[folha];
                 const z = residuos[folha]?.[c];
-                if (n === null || n === undefined) return '<10 (sigilo)';
+                if (n === null || n === undefined) return 'oculto (sigilo)';
                 if (z === null || z === undefined) return n;
                 return `${n} (z = ${formatarNumero(z)}${z >= 1.96 ? ' ▲' : ''})`;
               }),
               (concentracao[folha] || [])
-                .map((c) => `Perfil ${c.perfil_percepcao} (z = ${formatarNumero(c.z_haberman)})`)
+                .map((c) =>
+                  c.oculto_por_sigilo
+                    ? `Perfil ${c.perfil_percepcao} (valores ocultos por sigilo)`
+                    : `Perfil ${c.perfil_percepcao} (z = ${formatarNumero(c.z_haberman)})`
+                )
                 .join('; ') || '—',
             ])}
           />
@@ -932,6 +1001,7 @@ function SecaoAuditoria({ resultados }) {
   const auditoria = resultados.auditoria_qualidade || {};
   const retirados = resultados.meta?.itens_excluidos_agrupamento || [];
   const ausencias = auditoria.ausencias_associadas_demografia || [];
+  const sigilo = auditoria.exclusoes_sigilo;
   const exclusoes = Object.entries(auditoria.exclusoes_por_categoria || {}).flatMap(
     ([variavel, cats]) => Object.entries(cats || {}).map(([cat, info]) => [variavel, cat, info])
   );
@@ -967,7 +1037,11 @@ function SecaoAuditoria({ resultados }) {
           formatarPct(st.taxa_nao_sei),
           formatarPct(st.taxa_branco),
           formatarPct(st.taxa_fora_escala),
-          retirados.includes(item) ? 'Retirado' : 'Incluído',
+          retirados.includes(item)
+            ? 'Retirado'
+            : st.usado_na_rodada === false
+              ? 'Fora da rodada'
+              : 'Incluído',
         ])}
       />
 
@@ -997,6 +1071,15 @@ function SecaoAuditoria({ resultados }) {
             ])}
           />
         </>
+      )}
+
+      {sigilo?.n_excluidos_total > 0 && sigilo.motivo && (
+        <Nota>
+          Respondentes excluídos por categoria demográfica: {sigilo.motivo}
+          {!sigilo.tabela_oculta && sigilo.variaveis_ocultas?.length > 0
+            ? ` Variáveis: ${sigilo.variaveis_ocultas.join(', ')}.`
+            : ''}
+        </Nota>
       )}
 
       <Subtitulo>Onde o NA se concentrou por variável demográfica</Subtitulo>
@@ -1064,6 +1147,7 @@ export default function RelatorioResultadosPdf({ repositorio, cores, corInstitui
   const escala = resultados.meta?.escala || { min: 1, max: 6 };
   const dimensoes = Object.keys(resultados.clima_geral?.dimensoes || {});
   const consenso = resultados.clima_geral?.indice_global?.concordancia_institucional || {};
+  const selecao = resultados.meta?.selecao_fatores;
   const comuns = { resultados, dimensoes, escala, cores };
 
   return createPortal(
@@ -1077,6 +1161,30 @@ export default function RelatorioResultadosPdf({ repositorio, cores, corInstitui
           {processamento.dataConclusao &&
             ` • Processado em ${new Date(processamento.dataConclusao).toLocaleDateString('pt-BR')}`}
         </p>
+        {selecao && (
+          <div className="bloco mt-2 px-3 py-2 rounded-lg bg-sky-50 border border-sky-200 text-[10px] text-gray-800">
+            <p>
+              <strong>
+                Fatores usados nesta rodada ({selecao.n_usados} de {selecao.n_disponiveis}):
+              </strong>{' '}
+              {selecao.usados.join(', ')}.
+            </p>
+            {selecao.nao_usados.length > 0 && (
+              <p>
+                <strong>Fora da rodada:</strong>{' '}
+                {selecao.nao_usados
+                  .map((f) => `${f.fator} (alfa ${f.alfa_cronbach ?? 'não calculado'})`)
+                  .join(', ')}
+                .
+              </p>
+            )}
+            {selecao.motivo_informado && (
+              <p>
+                <strong>Motivo:</strong> {selecao.motivo_informado}
+              </p>
+            )}
+          </div>
+        )}
       </header>
       <SecaoMicroclimas {...comuns} corInstituicao={corInstituicao} />
       <SecaoGeral {...comuns} />
