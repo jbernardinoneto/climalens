@@ -153,7 +153,7 @@ const resources = {
         repoNamePlaceholder: "Ex: Pesquisa de Clima Organizacional 2026",
         fileLabel: "Arquivo (CSV ou XLSX)",
         saveButton: "Salvar",
-        processingButton: "Processando...",
+        processingButton: "Hora do Café!",
         localReposTitle: "Pesquisas Salvas neste Computador",
         loadingList: "Carregando...",
         emptyState: "Nenhum dado armazenado. Carregue seu primeiro arquivo acima.",
