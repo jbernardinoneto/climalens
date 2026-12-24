@@ -735,6 +735,7 @@ function BlocoVariavel({ primeira, variavel, info, dimensoes, escala, cores }) {
         as duas categorias, ajustado sobre todos os pares da rodada. Os demais contrastes estão na
         planilha de resultados completos.
       </Nota>
+      <Nota>Par significativo: teste geral e teste do par com p ajustado &lt; 0,05.</Nota>
       {contrastes.length === 0 ? (
         <Nota>
           Nenhum par atende a esses critérios nesta variável.
@@ -748,7 +749,7 @@ function BlocoVariavel({ primeira, variavel, info, dimensoes, escala, cores }) {
             </Nota>
           )}
           {contrastes.slice(0, LIMITE_CONTRASTES).some((c) => c.significativo === false) && (
-            <Nota>n. s.: par não significativo.</Nota>
+            <Nota>n. s.: não significativo por essa regra.</Nota>
           )}
           <Tabela
             legenda={`Maiores contrastes entre categorias de ${variavel}`}

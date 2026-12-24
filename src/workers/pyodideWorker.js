@@ -7,7 +7,7 @@ let motorPyodide = null;
 let promessaInicializacao = null;
 
 /**
- * MOTOR ESTATÍSTICO (v4.2.0)
+ * MOTOR ESTATÍSTICO (v4.2.1)
  * Indica INDÍCIOS de microclima (forte, moderado ou fraco), sem cravar diagnóstico.
  * Só grupos demográficos podem receber indício de microclima; clusters são apenas
  * "perfis de percepção" para exploração.
@@ -20,6 +20,7 @@ let promessaInicializacao = null;
  * Novidades da v4.2.0 (alinhamento ao capítulo 3 da dissertação):
  *   - fator só é avaliado em um grupo com pelo menos 10 pessoas com nota válida;
  *   - cada par de categorias tem o próprio valor-p (ajustado por Benjamini-Hochberg);
+ *   - (v4.2.1) um par só é significativo se o teste geral e o teste do par tiverem p ajustado < 0,05;
  *   - faixas de leitura da silhueta em quatro níveis;
  *   - sigilo também contra dedução por subtração;
  *   - escolha dos fatores de cada rodada e exportação completa dos resultados.
@@ -840,6 +841,8 @@ def analisar_demografia_kruskal(escores_media, escores_mediana, df_demo, alpha_s
     Kruskal-Wallis (não exige normalidade) e mede o maior contraste via Delta de Cliff.
     Cada par de categorias recebe o próprio valor-p: Kruskal-Wallis só com as duas categorias,
     com ajuste de Benjamini-Hochberg sobre todos os pares da análise. O teste geral não muda.
+    Regra única de significância do par ("significativo"): p ajustado do teste geral (fator x
+    variável) E p ajustado do próprio par abaixo de alpha_sig.
     """
     res = {}
     lista_chaves = []
@@ -933,8 +936,12 @@ def analisar_demografia_kruskal(escores_media, escores_mediana, df_demo, alpha_s
     if todos_pares:
         for obj_par, pb in zip(todos_pares, ajuste_fdr_bh([x["p_value"] for x in todos_pares])):
             obj_par["p_bh"] = round(pb, 5)
-            obj_par["significativo"] = bool(pb < alpha_sig)
+            obj_par["_par_abaixo_alpha"] = bool(pb < alpha_sig)
             obj_par["p_value"] = round(obj_par["p_value"], 5)
+        for info in res.values():
+            for st in info["post_hoc"].values():
+                for obj_par in st["comparacoes_pares"]:
+                    obj_par["significativo"] = bool(obj_par.pop("_par_abaixo_alpha") and st["significativo"])
 
     return res
 
@@ -1658,7 +1665,7 @@ def montar_exportacao_completa(kruskal_demo, resumo_dims, psicometria_todas, map
                 "epsilon2": st["epsilon2"], "p_value": st["p_value"], "p_bh": st["p_bh"],
                 "significativo": st["significativo"],
             })
-            geral = {"teste_geral_p_bh": st["p_bh"], "teste_geral_significativo": st["significativo"]}
+            geral = {"teste_geral_p_bh": st["p_bh"]}
             for cp in st["comparacoes_pares"]:
                 contrastes.append({
                     "variavel": var, "fator": dim,
@@ -1700,6 +1707,7 @@ def montar_exportacao_completa(kruskal_demo, resumo_dims, psicometria_todas, map
             "n_contrastes_significativos": sum(1 for c in avaliados if c["significativo"]),
             "n_contrastes_nao_avaliados": len(contrastes) - len(avaliados),
             "alpha_sig": float(opcoes["alpha_sig"]),
+            "regra_par_significativo": "Par significativo: teste geral e teste do par com p ajustado < 0,05.",
             "ajuste_pares": "Benjamini-Hochberg sobre todos os pares avaliados na rodada",
             "ajuste_testes_gerais": "Benjamini-Hochberg sobre todos os testes gerais da rodada",
         },
@@ -2209,7 +2217,7 @@ def executar_fase2_agrupamentos(payload_json):
 
     resultado_final = {
         "meta": {
-            "versao_motor": "4.2.0",
+            "versao_motor": "4.2.1",
             "n_bruto": ESTADO_SESSAO["n_bruto"],
             "n_valido_analise": n_analise,
             "escala": info_escala,

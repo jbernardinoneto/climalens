@@ -187,6 +187,18 @@ const pPlanilha = (p) => {
 };
 const simNao = (valor) => (valor === null || valor === undefined ? '' : valor ? 'Sim' : 'Não');
 
+const NOTA_PAR_SIGNIFICATIVO =
+  'Par significativo: teste geral e teste do par com p ajustado < 0,05.';
+
+/**
+ * Regra única de significância do par. O worker 4.2.1 já entrega o indicador combinado; repetir a
+ * condição do teste geral aqui corrige também os resultados salvos pela versão 4.2.0.
+ */
+const parSignificativo = (par, geralSignificativo) =>
+  par.significativo === null || par.significativo === undefined
+    ? par.significativo
+    : Boolean(par.significativo && geralSignificativo);
+
 /**
  * Planilha com os resultados completos, significativos ou não: testes gerais, contrastes entre
  * pares e correlação item-resto. A primeira aba registra a rodada (fatores, critérios e ajustes).
@@ -197,6 +209,16 @@ function montarPlanilhaCompleta(repositorio) {
   const selecao = res.meta?.selecao_fatores;
   const naoUsados = selecao?.nao_usados || [];
   const criterios = res.triangulacao_homologacao?.criterios_aplicados || {};
+
+  // Situação do teste geral de cada fator x variável, para o indicador único dos pares
+  const pares = exp.contrastes.map((l) => ({
+    ...l,
+    significativo: parSignificativo(
+      l,
+      res.demografia?.[l.variavel]?.post_hoc?.[l.fator]?.significativo
+    ),
+  }));
+  const paresAvaliados = pares.filter((l) => l.avaliado);
 
   const rodada = [
     ['Repositório', repositorio.nome],
@@ -216,8 +238,12 @@ function montarPlanilhaCompleta(repositorio) {
     ['Ajuste dos pares', exp.resumo.ajuste_pares],
     ['Mínimo de notas válidas por fator em um grupo', criterios.n_min_fator ?? ''],
     ['Testes gerais (significativos / total)', `${exp.resumo.n_testes_gerais_significativos} / ${exp.resumo.n_testes_gerais}`],
-    ['Contrastes (significativos / total)', `${exp.resumo.n_contrastes_significativos} / ${exp.resumo.n_contrastes}`],
-    ['Contrastes não avaliados (categoria com poucas notas válidas)', exp.resumo.n_contrastes_nao_avaliados],
+    [
+      'Pares (significativos / avaliados)',
+      `${paresAvaliados.filter((l) => l.significativo).length} / ${paresAvaliados.length}`,
+    ],
+    ['Regra do par significativo', NOTA_PAR_SIGNIFICATIVO],
+    ['Pares não avaliados (categoria com poucas notas válidas)', exp.resumo.n_contrastes_nao_avaliados],
   ];
 
   const testes = exp.testes_gerais.map((l) => ({
@@ -232,20 +258,19 @@ function montarPlanilhaCompleta(repositorio) {
     Significativo: simNao(l.significativo),
   }));
 
-  const contrastes = exp.contrastes.map((l) => ({
+  const contrastes = pares.map((l) => ({
     'Variável': l.variavel,
     Fator: l.fator,
     'Categoria 1': l.categoria_1,
     'Categoria 2': l.categoria_2,
     'Situação': l.avaliado ? 'Avaliado' : 'Não avaliado',
+    'p ajustado do teste geral': pPlanilha(l.teste_geral_p_bh),
+    'p ajustado do par': pPlanilha(l.p_bh),
     'Delta de Cliff': l.delta_cliff ?? '',
+    'Significativo (sim/não)': simNao(l.significativo),
     Magnitude: l.avaliado ? l.magnitude : '',
     'H do par': l.kw_stat ?? '',
-    'Valor-p do par': pPlanilha(l.p_value),
-    'Valor-p do par ajustado (BH)': pPlanilha(l.p_bh),
-    'Par significativo': simNao(l.significativo),
-    'Valor-p ajustado do teste geral': pPlanilha(l.teste_geral_p_bh),
-    'Teste geral significativo': simNao(l.teste_geral_significativo),
+    'p do par sem ajuste': pPlanilha(l.p_value),
   }));
 
   const itemResto = exp.correlacao_item_resto.map((l) => ({
@@ -267,7 +292,7 @@ function montarPlanilhaCompleta(repositorio) {
   incluir(
     'Contrastes',
     XLSX.utils.json_to_sheet(contrastes),
-    [22, 38, 28, 28, 14, 14, 14, 10, 16, 28, 18, 30, 24]
+    [22, 38, 28, 28, 14, 24, 18, 14, 22, 14, 10, 20]
   );
   incluir('Item-resto', XLSX.utils.json_to_sheet(itemResto), [38, 70, 16, 32, 14, 26]);
   return pasta;
@@ -439,7 +464,7 @@ export default function Resultados() {
             dimensao: dim,
             p_geral: info.p_bh ?? info.p_value,
             p_par: cp.p_bh,
-            significativo_par: cp.significativo,
+            significativo_par: parSignificativo(cp, info.significativo),
             par: (cp.par || []).join(' vs. '),
             delta_cliff: cp.delta_cliff,
             magnitude: cp.magnitude,
@@ -1454,6 +1479,7 @@ export default function Resultados() {
                 itens: [
                   'Compara as duas categorias do par: vai de −1 a +1. Positivo, a primeira categoria avalia melhor; negativo, avalia pior.',
                   'Cada par tem o próprio valor-p: o mesmo teste, só com as duas categorias, ajustado (Benjamini-Hochberg) sobre todos os pares da rodada.',
+                  NOTA_PAR_SIGNIFICATIVO,
                   'Faixas: abaixo de 0,15 desprezível; 0,15 a 0,32 pequeno; 0,33 a 0,46 moderado; 0,47 ou mais grande.',
                 ],
               },
@@ -1666,6 +1692,7 @@ export default function Resultados() {
                     : ''}{' '}
                   Todos os contrastes estão na planilha de resultados completos.
                 </p>
+                <p className="text-[11px] text-gray-500 mt-0.5">{NOTA_PAR_SIGNIFICATIVO}</p>
               </div>
 
               {destaquesParesDemografia.length === 0 ? (
