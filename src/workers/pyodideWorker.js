@@ -7,7 +7,7 @@ let motorPyodide = null;
 let promessaInicializacao = null;
 
 /**
- * MOTOR ESTATÍSTICO (v4.2.2)
+ * MOTOR ESTATÍSTICO (v4.2.3)
  * Indica INDÍCIOS de microclima (forte, moderado ou fraco), sem cravar diagnóstico.
  * Só grupos demográficos podem receber indício de microclima; clusters são apenas
  * "perfis de percepção" para exploração.
@@ -22,6 +22,7 @@ let promessaInicializacao = null;
  *   - cada par de categorias tem o próprio valor-p (ajustado por Benjamini-Hochberg);
  *   - (v4.2.1) um par só é significativo se o teste geral e o teste do par tiverem p ajustado < 0,05;
  *   - (v4.2.2) origem das ausências de cada afirmativa com os textos exatos da planilha;
+ *   - (v4.2.3) a mediana de cada dimensão usa a mesma nota por pessoa que a média e o IIQ;
  *   - faixas de leitura da silhueta em quatro níveis;
  *   - sigilo também contra dedução por subtração;
  *   - escolha dos fatores de cada rodada e exportação completa dos resultados.
@@ -635,14 +636,14 @@ def validar_consistencia_dimensao(df_bloco):
 def calcular_escores_dimensoes(df_notas, mapa_dim_itens, info_escala, min_itens_prop):
     """
     Calcula a nota de cada pessoa em cada dimensão na PRÓPRIA ESCALA do questionário
-    (média simples e mediana dos itens válidos respondidos, sem imputar valores).
+    (média simples dos itens válidos respondidos, sem imputar valores). Média, mediana, IIQ e
+    testes de cada dimensão partem todos desta mesma nota.
     """
     s_min, s_max = info_escala["min"], info_escala["max"]
     amp = max(s_max - s_min, 1e-9)
     dims = list(mapa_dim_itens.keys())
 
     df_media = pd.DataFrame(index=df_notas.index, columns=dims, dtype=float)
-    df_mediana = pd.DataFrame(index=df_notas.index, columns=dims, dtype=float)
     df_pomp = pd.DataFrame(index=df_notas.index, columns=dims, dtype=float)
 
     for dim, cols in mapa_dim_itens.items():
@@ -651,16 +652,13 @@ def calcular_escores_dimensoes(df_notas, mapa_dim_itens, info_escala, min_itens_
         elegivel = np.sum(~np.isnan(bloco), axis=1) >= min_req
 
         med = np.full(len(df_notas), np.nan)
-        mdn = np.full(len(df_notas), np.nan)
         if np.any(elegivel):
             med[elegivel] = np.nanmean(bloco[elegivel], axis=1)
-            mdn[elegivel] = np.nanmedian(bloco[elegivel], axis=1)
 
         df_media[dim] = med
-        df_mediana[dim] = mdn
         df_pomp[dim] = ((med - s_min) / amp) * 100.0
 
-    return df_media, df_mediana, df_pomp
+    return df_media, df_pomp
 
 
 # ==============================================================================
@@ -864,7 +862,7 @@ def residuos_haberman(tab):
 # TÉCNICA 2: VIA DEMOGRÁFICA (KRUSKAL-WALLIS + ÁRVORE DE DECISÃO SOB GOWER)
 # ==============================================================================
 
-def analisar_demografia_kruskal(escores_media, escores_mediana, df_demo, alpha_sig, n_min_lgpd):
+def analisar_demografia_kruskal(escores_media, df_demo, alpha_sig, n_min_lgpd):
     """
     Compara as categorias de cada variável demográfica dimensão por dimensão usando
     Kruskal-Wallis (não exige normalidade) e mede o maior contraste via Delta de Cliff.
@@ -888,7 +886,6 @@ def analisar_demografia_kruskal(escores_media, escores_mediana, df_demo, alpha_s
 
         for dim in escores_media.columns:
             y = escores_media[dim].to_numpy(dtype=float)
-            y_mdn = escores_mediana[dim].to_numpy(dtype=float)
             m = (~np.isnan(y)) & np.isin(g_serie, cats_analise)
             yv, gv = y[m], g_serie[m]
             cats_ativas = [c for c in cats_analise if np.sum(gv == c) >= 3]
@@ -911,7 +908,7 @@ def analisar_demografia_kruskal(escores_media, escores_mediana, df_demo, alpha_s
             eps_lista.append(eps2)
 
             medias = {str(c): round(float(np.mean(yv[gv == c])), casas_media) for c in cats_lgpd if np.sum(gv == c) >= n_min_lgpd}
-            medianas = {str(c): round(float(np.nanmedian(y_mdn[(~np.isnan(y_mdn)) & (g_serie == c)])), 3) for c in cats_lgpd if np.sum(gv == c) >= n_min_lgpd}
+            medianas = {str(c): round(float(np.median(yv[gv == c])), 3) for c in cats_lgpd if np.sum(gv == c) >= n_min_lgpd}
 
             # Calcula Delta de Cliff entre os pares que respeitam o limite LGPD
             pares = []
@@ -1403,7 +1400,6 @@ def perfilar_e_gerar_ressalvas(
     df_notas,
     masks_na_ret,
     escores_media,
-    escores_mediana,
     escores_pomp,
     mapa_dim_itens,
     info_escala,
@@ -1475,13 +1471,12 @@ def perfilar_e_gerar_ressalvas(
             continue
 
         y_med = escores_media[dim].to_numpy(dtype=float)
-        y_mdn = escores_mediana[dim].to_numpy(dtype=float)
         y_pomp = escores_pomp[dim].to_numpy(dtype=float)
 
         g_med = y_med[mask_g]
         g_val = g_med[~np.isnan(g_med)]
         r_med = y_med[mask_r]
-        r_mdn = y_mdn[mask_r]
+        r_val = r_med[~np.isnan(r_med)]
 
         # Taxa de NA (qualquer tipo) dentro deste grupo nesta dimensão
         na_bloco_grp = masks_na_ret.iloc[indices_pos][cols].to_numpy(dtype=bool)
@@ -1490,8 +1485,8 @@ def perfilar_e_gerar_ressalvas(
             dims_alto_na.append(f"{dim} ({taxa_na_grp * 100:.0f}%)")
 
         q25, q75 = np.percentile(g_val, [25, 75])
-        mdn_g = float(np.nanmedian(y_mdn[mask_g]))
-        mdn_r = float(np.nanmedian(r_mdn)) if np.any(~np.isnan(r_mdn)) else mdn_g
+        mdn_g = float(np.median(g_val))
+        mdn_r = float(np.median(r_val)) if len(r_val) > 0 else mdn_g
         dif_mediana = round(mdn_g - mdn_r, 3)
 
         itens_g = df_notas.iloc[indices_pos][cols].to_numpy(dtype=float)
@@ -2011,13 +2006,12 @@ def executar_fase2_agrupamentos(payload_json):
     masks_na = ESTADO_SESSAO["masks_na_ret"][cols_ativas].copy()
     df_demo = ESTADO_SESSAO["df_demo_ret"].copy()
 
-    escores_med, escores_mdn, escores_pomp = calcular_escores_dimensoes(
+    escores_med, escores_pomp = calcular_escores_dimensoes(
         df_notas, mapa_ativos, info_escala, float(opcoes["min_itens_dim"])
     )
 
     m_valido = ~escores_med.isna().all(axis=1)
     escores_med = escores_med.loc[m_valido].reset_index(drop=True)
-    escores_mdn = escores_mdn.loc[m_valido].reset_index(drop=True)
     escores_pomp = escores_pomp.loc[m_valido].reset_index(drop=True)
     df_notas = df_notas.loc[m_valido].reset_index(drop=True)
     masks_na = masks_na.loc[m_valido].reset_index(drop=True)
@@ -2039,7 +2033,6 @@ def executar_fase2_agrupamentos(payload_json):
     resumo_dims = {}
     for dim, cols_d in mapa_ativos.items():
         vm = escores_med[dim].dropna().to_numpy()
-        vmd = escores_mdn[dim].dropna().to_numpy()
         q25, q75 = np.percentile(vm, [25, 75]) if len(vm) > 0 else (0.0, 0.0)
         poucas = 0 < len(vm) < n_min_lgpd
         it_v = df_notas[cols_d].to_numpy(dtype=float)
@@ -2047,7 +2040,7 @@ def executar_fase2_agrupamentos(payload_json):
         resumo_dims[dim] = {
             "n_validos": int(len(vm)),
             "media": round(float(np.mean(vm)), 3) if len(vm) > 0 else None,
-            "mediana": round(float(np.median(vmd)), 3) if len(vmd) > 0 else None,
+            "mediana": round(float(np.median(vm)), 3) if len(vm) > 0 else None,
             "iiq": round(float(q75 - q25), 3),
             "pomp": round(float(escores_pomp[dim].mean()), 2),
             "percentual_favoravel": round(float(np.mean(it_v >= corte_fav) * 100.0), 2) if len(it_v) > 0 else None,
@@ -2063,7 +2056,7 @@ def executar_fase2_agrupamentos(payload_json):
 
     emitir_progresso("Executando Via Demográfica (Kruskal-Wallis e Árvore de Decisão)...", 65)
 
-    kruskal_demo = analisar_demografia_kruskal(escores_med, escores_mdn, df_demo, alpha_sig, n_min_lgpd)
+    kruskal_demo = analisar_demografia_kruskal(escores_med, df_demo, alpha_sig, n_min_lgpd)
     D2_arvore = matriz_distancia_arvore(escores_med, info_escala)
     arvore_json, folhas_brutas, rotulos_folha = arvore_decisao_permutacional(
         D2_arvore, df_demo, minbucket=n_min_lgpd, alpha_sig=alpha_sig, rng=rng, n_perm=int(opcoes["n_perm"])
@@ -2102,7 +2095,7 @@ def executar_fase2_agrupamentos(payload_json):
         eh_maioria = bool(arvore_dividiu and prop_f > 0.65)
 
         cons_f, perf_f, chk_f = perfilar_e_gerar_ressalvas(
-            idx_f, "arvore", df_notas, masks_na, escores_med, escores_mdn, escores_pomp,
+            idx_f, "arvore", df_notas, masks_na, escores_med, escores_pomp,
             mapa_ativos, info_escala, opcoes, eh_maioria_referencia=eh_maioria,
             dims_arredondar=arred_folhas,
         )
@@ -2145,7 +2138,7 @@ def executar_fase2_agrupamentos(payload_json):
         idx_c = np.where(sol_pam["rotulos"] == cid)[0]
         nome_c = f"C{cid + 1}"
         cons_c, perf_c, chk_c = perfilar_e_gerar_ressalvas(
-            idx_c, "cluster", df_notas, masks_na, escores_med, escores_mdn, escores_pomp,
+            idx_c, "cluster", df_notas, masks_na, escores_med, escores_pomp,
             mapa_ativos, info_escala, opcoes, silhueta_global=sol_pam["silhueta_media"],
             dims_arredondar=arred_clusters,
         )
@@ -2244,7 +2237,7 @@ def executar_fase2_agrupamentos(payload_json):
 
     resultado_final = {
         "meta": {
-            "versao_motor": "4.2.2",
+            "versao_motor": "4.2.3",
             "n_bruto": ESTADO_SESSAO["n_bruto"],
             "n_valido_analise": n_analise,
             "escala": info_escala,
