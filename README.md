@@ -1,1 +1,5 @@
-ClimaLens. Um Produto Técnico Tecnológico da.....
+ClimaLens: análise segmentada do clima organizacional
+O ClimaLens é um sistema de código aberto para analisar pesquisas de clima organizacional. Ele ajuda a verificar se, por trás da média geral, há grupos de pessoas que percebem o ambiente de trabalho de outra forma.
+O ClimaLens é um Produto Técnico Tecnológico (PTT), uma das entregas exigidas para a conclusão do mestrado. Foi desenvolvido por Jorge Bernardino de Sousa Neto no Mestrado Profissional em Administração Pública em Rede Nacional (PROFIAP), na Universidade Federal do Tocantins (UFT).
+O sistema nasceu da pesquisa “Análise Longitudinal Segmentada do Clima Organizacional no Tribunal Regional Eleitoral do Tocantins”, orientada pela Profa. Dra. Darlene Teixeira Castro. O estudo investiga a possível formação de climas de grupo no Tribunal, com base nas pesquisas de clima de 2018, 2020, 2022, 2024 e 2026.
+A ideia surgiu de uma necessidade do próprio autor: contar com uma ferramenta interativa, criada para esse tipo específico de análise, em vez de depender somente de programas estatísticos. Com ela, outras instituições também podem analisar as próprias pesquisas de clima.
