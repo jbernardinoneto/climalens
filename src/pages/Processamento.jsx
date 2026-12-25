@@ -41,30 +41,14 @@ const normalizarNome = (texto) =>
  * Atalhos de escolha de fatores. Cada um devolve os fatores que ficam FORA da rodada;
  * só aparece na tela quando há algum fator correspondente na base.
  */
-const ATALHOS_FATORES = [
-  {
-    id: 'sem-carreira-politica',
-    rotuloKey: 'processingPage.factorPresets.noCareerPolicy',
-    motivoKey: 'processingPage.factorPresets.noCareerPolicyReason',
-    retirar: (fatores) =>
-      fatores.filter(({ nome }) =>
-        ['carreira', 'politica de gestao'].some((p) => normalizarNome(nome).startsWith(p)),
-      ),
-  },
+const ATALHOS_FATORES = [  
   {
     id: 'alfa-minimo',
     rotuloKey: 'processingPage.factorPresets.minAlpha',
     motivoKey: 'processingPage.factorPresets.minAlphaReason',
     retirar: (fatores) =>
       fatores.filter(({ alfa }) => alfa !== null && alfa !== undefined && alfa < ALFA_MINIMO),
-  },
-  {
-    id: 'fatores-comuns',
-    rotuloKey: 'processingPage.factorPresets.commonFactors',
-    motivoKey: 'processingPage.factorPresets.commonFactorsReason',
-    retirar: (fatores) =>
-      fatores.filter(({ nome }) => normalizarNome(nome).startsWith('ambiente e condicoes')),
-  },
+  },  
 ];
 
 const parseInteiroSeguro = (valor, padrao) => {

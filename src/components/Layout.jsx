@@ -9,14 +9,7 @@ import {
 
 const LANGUAGES = [
   { code: 'pt', label: 'Português', short: 'PT' },
-  { code: 'en', label: 'English', short: 'EN' },
-  { code: 'es', label: 'Español', short: 'ES' },
-  { code: 'fr', label: 'Français', short: 'FR' },
-  { code: 'it', label: 'Italiano', short: 'IT' },
-  { code: 'de', label: 'Deutsch', short: 'DE' },
-  { code: 'ja', label: '日本語', short: 'JA' },
-  { code: 'ko', label: '한국어', short: 'KO' },
-  { code: 'zh', label: '中文', short: 'ZH' },
+  { code: 'en', label: 'English', short: 'EN' }  
 ];
 
 export default function Layout() {

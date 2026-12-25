@@ -36,6 +36,7 @@ import {
   ChevronDown,
   Download,
   FileText,
+  Loader2,
 } from 'lucide-react';
 
 // Média institucional no Radar: cinza neutro fora da paleta dos grupos, para não coincidir com a cor do grupo.
@@ -536,24 +537,24 @@ export default function Resultados() {
     });
   }, [clustersNivel, dimensoesNomes]);
 
-  // Planilha com todos os resultados da rodada aberta, inclusive os não significativos
-  const exportarResultadosCompletos = () => {
+  // Planilha com todos os resultados da pesquisa, inclusive os não significativos
+  const exportarResultadosCompletos = (repositorio) => {
     setFeedbackExportacao(null);
-    if (!resultados?.exportacao_completa) {
+    if (!repositorio.estadoProcessamento.resultadosGerais.exportacao_completa) {
       setFeedbackExportacao({
         type: 'error',
-        message: t('resultsPage.exportFullOutdated'),
+        message: t('resultsPage.exportFullOutdated', { name: repositorio.nome }),
       });
       return;
     }
     try {
       XLSX.writeFile(
-        montarPlanilhaCompleta(datasetAtivo, t, i18n.language),
-        t('resultsPage.excel.fileName', { name: nomeParaArquivo(datasetAtivo.nome) }),
+        montarPlanilhaCompleta(repositorio, t, i18n.language),
+        t('resultsPage.excel.fileName', { name: nomeParaArquivo(repositorio.nome) }),
       );
       setFeedbackExportacao({
         type: 'success',
-        message: t('resultsPage.exportFullSuccess'),
+        message: t('resultsPage.exportFullSuccess', { name: repositorio.nome }),
       });
     } catch (error) {
       console.error(error);
@@ -654,6 +655,8 @@ export default function Resultados() {
                 });
                 const rotuloPdf = t('resultsPage.exportPdfWithName', { name: dataset.nome });
                 const rotuloExportar = t('resultsPage.exportRepoWithName', { name: dataset.nome });
+                const rotuloExcel = t('resultsPage.exportFullWithName', { name: dataset.nome });
+                const gerandoPdf = repositorioPdf?.id === dataset.id;
 
                 return (
                   <div
@@ -687,35 +690,47 @@ export default function Resultados() {
                         </span>
                       </span>
 
-                      <div className="flex flex-wrap items-center gap-2 max-w-full">
-                        <button
-                          type="button"
-                          onClick={() => exportarRepositorio(dataset.id)}
-                          aria-label={rotuloExportar}
-                          title={rotuloExportar}
-                          className="inline-flex justify-center flex-1 items-center gap-1.5 px-3.5 py-1.5 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 text-xs font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
-                        >
-                          <Download size={14} className="shrink-0" aria-hidden="true" />
-                          <span>{t('resultsPage.exportRepo')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFeedbackExportacao(null);
-                            setRepositorioPdf(dataset);
-                          }}
-                          disabled={Boolean(repositorioPdf)}
-                          aria-label={rotuloPdf}
-                          title={rotuloPdf}
-                          className="inline-flex flex-1 justify-center items-center gap-1.5 px-3.5 py-1.5 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 text-xs font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1 disabled:opacity-60"
-                        >
-                          <FileText size={14} className="shrink-0" aria-hidden="true" />
-                          <span>
-                            {repositorioPdf?.id === dataset.id
-                              ? t('resultsPage.exportPdfBusy')
-                              : t('resultsPage.exportPdf')}
-                          </span>
-                        </button>
+                      <div className="w-full space-y-2">
+                        <div className="grid grid-cols-[repeat(auto-fit,minmax(4.5rem,1fr))] gap-2">
+                          <button
+                            type="button"
+                            onClick={() => exportarRepositorio(dataset.id)}
+                            aria-label={rotuloExportar}
+                            title={rotuloExportar}
+                            className="inline-flex min-w-0 justify-center items-center gap-1.5 px-2 py-1.5 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 text-xs font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
+                          >
+                            <Download size={14} className="shrink-0" aria-hidden="true" />
+                            <span>{t('resultsPage.exportRepo')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFeedbackExportacao(null);
+                              setRepositorioPdf(dataset);
+                            }}
+                            disabled={Boolean(repositorioPdf)}
+                            aria-label={gerandoPdf ? t('resultsPage.exportPdfBusy') : rotuloPdf}
+                            title={gerandoPdf ? t('resultsPage.exportPdfBusy') : rotuloPdf}
+                            className="inline-flex min-w-0 justify-center items-center gap-1.5 px-2 py-1.5 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 text-xs font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1 disabled:opacity-60"
+                          >
+                            {gerandoPdf ? (
+                              <Loader2 size={14} className="shrink-0 animate-spin" aria-hidden="true" />
+                            ) : (
+                              <FileText size={14} className="shrink-0" aria-hidden="true" />
+                            )}
+                            <span>{t('resultsPage.exportPdf')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => exportarResultadosCompletos(dataset)}
+                            aria-label={rotuloExcel}
+                            title={rotuloExcel}
+                            className="inline-flex min-w-0 justify-center items-center gap-1.5 px-2 py-1.5 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 text-xs font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1"
+                          >
+                            <FileSpreadsheet size={14} className="shrink-0" aria-hidden="true" />
+                            <span>{t('resultsPage.exportFull')}</span>
+                          </button>
+                        </div>
                         <button
                           type="button"
                           onClick={() => {
@@ -783,10 +798,7 @@ export default function Resultados() {
         <div className="flex items-center gap-4">
           <button
             type="button"
-            onClick={() => {
-              setFeedbackExportacao(null);
-              setDatasetAtivo(null);
-            }}
+            onClick={() => setDatasetAtivo(null)}
             aria-label={t('resultsPage.backToReposTitle')}
             className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400"
           >
@@ -804,29 +816,7 @@ export default function Resultados() {
             </p>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={exportarResultadosCompletos}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 text-xs font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 shrink-0"
-        >
-          <Download size={14} className="shrink-0" aria-hidden="true" />
-          <span>{t('resultsPage.exportFull')}</span>
-        </button>
       </div>
-
-      {feedbackExportacao && (
-        <div
-          role={feedbackExportacao.type === 'error' ? 'alert' : 'status'}
-          className={`px-4 py-3 rounded-lg text-sm font-medium border ${
-            feedbackExportacao.type === 'error'
-              ? 'bg-red-50 text-red-800 border-red-200'
-              : 'bg-sky-50 text-sky-800 border-sky-200'
-          }`}
-        >
-          {feedbackExportacao.message}
-        </div>
-      )}
 
       {/* Registro dos fatores usados na rodada */}
       {selecaoFatores && !selecaoFatores.todos_os_fatores && (
