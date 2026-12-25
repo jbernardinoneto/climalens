@@ -2337,7 +2337,7 @@ async function garantirMotorInicializado() {
     promessaInicializacao = (async () => {
         self.postMessage({
             type: "STATUS",
-            mensagem: "Iniciando ambiente analítico local (Pyodide v0.27.2)...",
+            mensagem: "Iniciando ambiente analítico local...",
             progresso: 10,
         });
 
@@ -2345,7 +2345,7 @@ async function garantirMotorInicializado() {
 
         self.postMessage({
             type: "STATUS",
-            mensagem: "Carregando bibliotecas matemáticas (NumPy, SciPy, Pandas, Scikit-Learn)...",
+            mensagem: "Carregando bibliotecas matemáticas...",
             progresso: 25,
         });
 
