@@ -1,3 +1,4 @@
+//ClimaLens - versão 1.0.0
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -45,7 +46,7 @@ export default function Inicio() {
   return (
     <div className="max-w-4xl space-y-8 text-gray-700 leading-relaxed">
       <header className="space-y-3">
-        <img src="public/logo.png" alt="Logo" className="block mx-auto mb-4" />
+        <img src="src/assets/logo.png" alt="Logo" className="block mx-auto mb-4" />
         <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
           
             <Home className="shrink-0 text-sky-700" aria-hidden="true" />

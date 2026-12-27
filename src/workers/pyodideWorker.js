@@ -1,3 +1,4 @@
+//ClimaLens - versão 1.0.0
 import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.mjs";
 
 const PYODIDE_INDEX_URL = "https://cdn.jsdelivr.net/pyodide/v0.27.2/full/";
@@ -7,7 +8,7 @@ let motorPyodide = null;
 let promessaInicializacao = null;
 
 /**
- * MOTOR ESTATÍSTICO (v4.2.3)
+ * MOTOR ESTATÍSTICO (v1.0.0)
  * Indica INDÍCIOS de microclima (forte, moderado ou fraco), sem cravar diagnóstico.
  * Só grupos demográficos podem receber indício de microclima; clusters são apenas
  * "perfis de percepção" para exploração.
@@ -17,12 +18,12 @@ let promessaInicializacao = null;
  *   3. Distância de Gower + Agrupamento PAM / CLARA guiado por Silhueta (Via de Percepção)
  *   4. Consenso pelo Desvio Médio (AD_M) + Diagnóstico com Ressalvas Explícitas
  *
- * Novidades da v4.2.0 (alinhamento ao capítulo 3 da dissertação):
+ * Novidades desta versão v1.0.0:
  *   - fator só é avaliado em um grupo com pelo menos 10 pessoas com nota válida;
  *   - cada par de categorias tem o próprio valor-p (ajustado por Benjamini-Hochberg);
- *   - (v4.2.1) um par só é significativo se o teste geral e o teste do par tiverem p ajustado < 0,05;
- *   - (v4.2.2) origem das ausências de cada afirmativa com os textos exatos da planilha;
- *   - (v4.2.3) a mediana de cada dimensão usa a mesma nota por pessoa que a média e o IIQ;
+ *   - um par só é significativo se o teste geral e o teste do par tiverem p ajustado < 0,05;
+ *   - origem das ausências de cada afirmativa com os textos exatos da planilha;
+ *   - a mediana de cada dimensão usa a mesma nota por pessoa que a média e o IIQ;
  *   - faixas de leitura da silhueta em quatro níveis;
  *   - sigilo também contra dedução por subtração;
  *   - escolha dos fatores de cada rodada e exportação completa dos resultados.

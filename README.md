@@ -1,3 +1,4 @@
+//ClimaLens - versão 1.0.0
 ClimaLens: análise segmentada do clima organizacional
 O ClimaLens é um sistema de código aberto para analisar pesquisas de clima organizacional. Ele ajuda a verificar se, por trás da média geral, há grupos de pessoas que percebem o ambiente de trabalho de outra forma.
 O ClimaLens é um Produto Técnico Tecnológico (PTT), uma das entregas exigidas para a conclusão do mestrado. Foi desenvolvido por Jorge Bernardino de Sousa Neto no Mestrado Profissional em Administração Pública em Rede Nacional (PROFIAP), na Universidade Federal do Tocantins (UFT).

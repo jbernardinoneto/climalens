@@ -1,3 +1,4 @@
+//ClimaLens - versão 1.0.0
 import { useTranslation } from 'react-i18next';
 
 // Componente genérico para poupar código nas páginas em branco

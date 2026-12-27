@@ -1,3 +1,4 @@
+//ClimaLens - versão 1.0.0
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';

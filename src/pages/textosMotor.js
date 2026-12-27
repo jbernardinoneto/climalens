@@ -1,3 +1,4 @@
+//ClimaLens - versão 1.0.0
 /**
  * Textos que o motor estatístico (pyodideWorker.js) já entrega prontos em português.
  *

@@ -1,3 +1,4 @@
+//ClimaLens - versão 1.0.0
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -28,11 +29,11 @@ import { traduzirRegra, traduzirTextoMotor } from './textosMotor';
  */
 
 // Endereço público do ClimaLens, ex.: 'www.exemplo.com.br'. Vazio, a linha do link não aparece no PDF.
-const ENDERECO_SISTEMA = '';
+const ENDERECO_SISTEMA = 'https://jbernardinoneto.github.io/climalens';
 // Imagens da pasta public/, as mesmas do menu lateral
-const LOGO = `${import.meta.env.BASE_URL}logo.png`;
-const LOGO_UFT = `${import.meta.env.BASE_URL}uft.png`;
-const LOGO_PROFIAP = `${import.meta.env.BASE_URL}profiap.png`;
+const LOGO = `${import.meta.env.BASE_URL}src/assets/logo.png`;
+const LOGO_UFT = `${import.meta.env.BASE_URL}src/assets/uft.png`;
+const LOGO_PROFIAP = `${import.meta.env.BASE_URL}src/assets/profiap.png`;
 const REPOSITORIO_CODIGO = 'https://github.com/jbernardinoneto/climalens';
 
 const LARGURA = 700; // largura útil do A4 (210 mm menos margens), em pixels

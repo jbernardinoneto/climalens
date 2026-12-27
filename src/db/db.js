@@ -1,3 +1,4 @@
+//ClimaLens - versão 1.0.0
 import Dexie from 'dexie';
 
 export const db = new Dexie('AtmosLabDatabase');

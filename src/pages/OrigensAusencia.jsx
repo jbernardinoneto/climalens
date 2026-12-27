@@ -1,3 +1,4 @@
+//ClimaLens - versão 1.0.0
 import { useTranslation } from 'react-i18next';
 
 const CAMPO_POR_TIPO = {

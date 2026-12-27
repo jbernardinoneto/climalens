@@ -1,3 +1,4 @@
+//ClimaLens - versão 1.0.0
 import { useState, useRef, useEffect } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -89,7 +90,7 @@ export default function Layout() {
             aria-label={`${t('layout.brandNameAlt')} - ${t('layout.brandHomeAlt')}`}
           >
             <img
-              src="public/logo.png"
+              src="src/assets/logo.png"
               alt=""
               aria-hidden="true"
               width="150"

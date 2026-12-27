@@ -1,3 +1,4 @@
+//ClimaLens - versão 1.0.0
 import { HashRouter, Routes, Route } from 'react-router-dom';
 import Layout from './components/Layout';
 import { Home, Configuracoes } from './pages/Pages';
