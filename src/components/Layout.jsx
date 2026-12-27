@@ -4,7 +4,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Home, Database, Eraser,
-  Tags, Cpu, BarChart3, Settings,
+  Tags, Cpu, BarChart3, BookOpen, Settings,
   PanelLeftClose, PanelLeft, Check, Globe
 } from 'lucide-react';
 import logo from '../assets/logo.png';
@@ -20,7 +20,7 @@ export default function Layout() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
   const [resetKey, setResetKey] = useState(0);
-  const [isExpanded, setIsExpanded] = useState(true);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [popupPos, setPopupPos] = useState({ bottom: 72, left: 12 });
   const settingsBtnRef = useRef(null);
@@ -71,6 +71,7 @@ export default function Layout() {
     { path: '/categorizacao', name: t('menu.categorize'), icon: Tags },
     { path: '/processamento', name: t('menu.process'), icon: Cpu },
     { path: '/resultados', name: t('menu.results'), icon: BarChart3 },
+    { path: '/instrucoes', name: t('menu.instructions'), icon: BookOpen },
   ];
 
   const sidebarToggleLabel = isExpanded

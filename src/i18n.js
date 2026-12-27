@@ -12,6 +12,7 @@ const resources = {
         categorize: "Classificação",
         process: "Processamento",
         results: "Resultados",
+        instructions: "Instruções",
         settings: "Configurações"
       },
       common: {
@@ -130,7 +131,7 @@ const resources = {
         purposeLimits: "Os resultados são indícios, e não um diagnóstico definitivo. Eles mostram onde vale olhar com mais atenção, e a interpretação cabe a quem conhece a organização.",
         originTitle: "Como surgiu",
         originProduct: "O ClimaLens é um Produto Técnico Tecnológico (PTT), uma das entregas exigidas para a conclusão do mestrado. Foi desenvolvido por Jorge Bernardino de Sousa Neto no Mestrado Profissional em Administração Pública em Rede Nacional (PROFIAP), na Universidade Federal do Tocantins (UFT).",
-        originResearch: "O sistema nasceu da pesquisa “Análise Longitudinal Segmentada do Clima Organizacional no Tribunal Regional Eleitoral do Tocantins”, orientada pela Profa. Dra. Darlene Teixeira Castro. O estudo investiga a possível formação de climas de grupo no Tribunal, com base nas pesquisas de clima de 2018, 2020, 2022, 2024 e 2026.",
+        originResearch: "O sistema nasceu da pesquisa “Análise Longitudinal Segmentada do Clima Organizacional no Tribunal Regional Eleitoral do Tocantins”, orientada pela Profa. Dra. Darlene Teixeira Castro.",
         originMotivation: "A ideia surgiu de uma necessidade do próprio autor: contar com uma ferramenta interativa, criada para esse tipo específico de análise, em vez de depender somente de programas estatísticos. Com ela, outras instituições também podem analisar as próprias pesquisas de clima.",
         stepsTitle: "O que você pode fazer",
         steps: {
@@ -147,6 +148,152 @@ const resources = {
         startTitle: "Por onde começar",
         startText: "O menu Instruções explica como usar o sistema, passo a passo. Se você já o conhece, comece carregando a planilha da sua pesquisa.",
         startButton: "Carregar dados"
+      },
+      instructionsPage: {
+        intro: "Este passo a passo mostra como operar o ClimaLens, da planilha à exportação dos resultados. As etapas seguem a ordem do menu lateral, e cada uma depende da anterior.",
+        summaryLabel: "Seções das instruções",
+        stepTitle: "Etapa {{number}}: {{name}}",
+        openPage: "Ir para {{name}}",
+        beforeTitle: "Antes de começar",
+        beforeText: "Prepare a planilha com as respostas da pesquisa:",
+        beforeItems: [
+          "Use um arquivo CSV ou XLSX. Em arquivos XLSX, o sistema lê somente a primeira aba.",
+          "A primeira linha deve ter os títulos das colunas, sem repetição. Cada linha seguinte corresponde a uma pessoa.",
+          "Cada pergunta ou característica (idade, lotação, vínculo) deve ocupar uma coluna.",
+          "As notas devem ser números inteiros. Respostas em texto, como “Concordo”, podem ser associadas a uma nota na Etapa 3.",
+          "Retire nomes, CPF, e-mails e outros dados que identifiquem as pessoas.",
+          "Se salvar em CSV pelo Excel, escolha o tipo “CSV UTF-8”, para não perder os acentos.",
+          "Mantenha a internet ligada: ela é usada para carregar o sistema e suas bibliotecas de cálculo."
+        ],
+        examplesTitle: "Arquivos de exemplo",
+        examplesText: "Para treinar sem usar dados reais, baixe uma das bases abaixo. As duas têm as mesmas 2.000 respostas fictícias.",
+        examples: {
+          raw: {
+            title: "Base sem classificação",
+            text: "Planilha comum, como a que sai de um formulário. Serve para treinar todas as etapas, inclusive a de “$t(menu.categorize)”.",
+            button: "Baixar base sem classificação (CSV)"
+          },
+          processed: {
+            title: "Base já processada",
+            text: "Traz a limpeza, a classificação e os resultados prontos. Carregue-a em “$t(menu.data)” e vá direto para “$t(menu.results)”.",
+            button: "Baixar base já processada (CSV)"
+          }
+        },
+        exampleGuideTitle: "Como classificar a base sem classificação",
+        exampleGuideItems: [
+          "Na Etapa 3, clique em “$t(categorizationPage.dimensionsButton)” e adicione as nove dimensões da tabela abaixo.",
+          "Classifique as colunas conforme a tabela. Todas as afirmativas ficam em “$t(categorizationPage.normalDirectionItem)”.",
+          "No botão da escala, escolha “$t(categorizationPage.scalePresets.oneToFive)”. Deixe os dois textos encontrados como “$t(categorizationPage.textAsNaOption)”.",
+          "Clique em “$t(categorizationPage.saveMappingButton)”."
+        ],
+        exampleColumnsHeader: "Colunas",
+        exampleRows: [
+          { columns: "id", classification: "$t(categorizationPage.ignoreColumnOption)" },
+          { columns: "Sexo, Idade, Vínculo, Lotação e Cor/Raça", classification: "$t(categorizationPage.demographicOption)" },
+          { columns: "Q01 a Q06", classification: "Estrutura" },
+          { columns: "Q07 a Q12", classification: "Responsabilidade" },
+          { columns: "Q13 a Q18", classification: "Calor humano" },
+          { columns: "Q19 a Q24", classification: "Apoio" },
+          { columns: "Q25 a Q30", classification: "Recompensa" },
+          { columns: "Q31 a Q35", classification: "Conflito" },
+          { columns: "Q36 a Q40", classification: "Padrões" },
+          { columns: "Q41 a Q45", classification: "Identidade" },
+          { columns: "Q46 a Q50", classification: "Risco" }
+        ],
+        steps: {
+          data: {
+            text: "Carregue a planilha da pesquisa.",
+            items: [
+              "Em “$t(dataPage.repoNameLabel)”, escreva um nome que identifique a pesquisa.",
+              "Em “$t(dataPage.fileLabel)”, escolha o arquivo no computador.",
+              "Clique em “$t(dataPage.saveButton)”. A pesquisa aparece em “$t(dataPage.localReposTitle)”, com o número de registros e a etapa em que está.",
+              "Confira se o número de registros é igual ao número de respostas da planilha.",
+              "Se precisar, use “$t(dataPage.renameButton)” para mudar o nome ou o ícone da lixeira para apagar a pesquisa."
+            ],
+            note: "Apagar uma pesquisa remove também a limpeza, a classificação e os resultados dela. Essa ação não pode ser desfeita."
+          },
+          clean: {
+            text: "Escolha o que entra na análise. Esta etapa é opcional: se nada for desmarcado, todas as colunas e linhas são usadas.",
+            items: [
+              "No cartão da pesquisa, clique em “$t(cleanPage.openTableWithName, {\"name\": \"nome da pesquisa\"})”.",
+              "Para retirar uma coluna, desmarque a caixa ao lado do título dela.",
+              "Para retirar uma linha, como um teste ou uma resposta repetida, desmarque a caixa no início da linha.",
+              "Lembre-se de desmarcar a primeira coluna da planilha, que geralmente contém a data/hora ou um identificador único.",
+              "Clique em “$t(cleanPage.saveButton)” antes de sair da página."
+            ],
+            note: "O que for desmarcado é apenas ignorado. Os dados continuam salvos, e você pode marcá-los de novo quando quiser."
+          },
+          categorize: {
+            text: "Informe ao sistema o que é cada coluna e qual é a escala do questionário.",
+            items: [
+              "No cartão da pesquisa, clique em “$t(categorizationPage.associateTitle, {\"name\": \"nome da pesquisa\"})”.",
+              "Clique em “$t(categorizationPage.dimensionsButton)” e adicione as dimensões do seu questionário que não estiverem na lista. As que não forem usadas não interferem na análise.",
+              "Na coluna “$t(categorizationPage.classificationHeader)”, indique se cada item da planilha é uma “$t(categorizationPage.demographicOption)” ou a qual dimensão do clima pertence. O que não for usado fica em “$t(categorizationPage.ignoreColumnOption)”.",
+              "Nas afirmativas de sentido negativo, clique em “$t(categorizationPage.normalDirectionItem)” para mudar para “$t(categorizationPage.invertedItemActive)”.",
+              "Nas variáveis demográficas, use “$t(categorizationPage.groupButton)” para juntar categorias pequenas ou escritas de formas diferentes. Dê o mesmo nome às que devem ficar juntas.",
+              "Clique em “$t(categorizationPage.scaleButtonUndefined)” e informe a menor e a maior nota do questionário e a partir de qual nota a resposta é favorável. Há atalhos para as escalas mais comuns.",
+              "Na mesma janela, associe a uma nota os textos que valem como resposta. Os demais ficam como “$t(categorizationPage.textAsNaOption)”.",
+              "Clique em “$t(categorizationPage.saveMappingButton)”."
+            ],
+            note: "Classifique as afirmativas antes de abrir a janela da escala: os textos só aparecem para as colunas já ligadas a uma dimensão."
+          },
+          process: {
+            text: "Confira os dados e execute os cálculos.",
+            items: [
+              "No cartão da pesquisa, clique em “$t(processingPage.configureAction, {\"name\": \"nome da pesquisa\"})”.",
+              "Em “$t(processingPage.calculationMethodTitle)”, mantenha as opções já marcadas ou escolha outras. Os valores de referência ficam em “$t(processingPage.reviewEdit)”.",
+              "Clique em “$t(processingPage.step1Button)” e aguarde. A primeira execução demora mais, porque carrega as bibliotecas de cálculo.",
+              "Na conferência dos dados, decida o que fazer nos quadros que aparecerem: agrupar categorias com menos de 5 pessoas, manter ou retirar afirmativas com muitas ausências e inverter afirmativas de sentido negativo.",
+              "Marque as dimensões que entram na análise. Se retirar alguma, você pode registrar o motivo, que aparece no relatório.",
+              "Clique em “$t(processingPage.step2Button)” e aguarde o fim do cálculo.",
+              "Clique em “$t(processingPage.viewResultsButton)” para abrir a página de resultados, ou em “$t(processingPage.reprocessButton)” para mudar as opções e calcular de novo."
+            ],
+            note: "Mantenha a aba aberta durante o cálculo, que pode levar alguns minutos em bases grandes. O botão “$t(processingPage.runDirectButton)” faz os dois passos sem a pausa para conferência."
+          },
+          results: {
+            text: "Consulte os resultados na tela ou exporte-os.",
+            items: [
+              "No cartão da pesquisa, clique em “$t(resultsPage.openResultsWithName, {\"name\": \"nome da pesquisa\"})”.",
+              "Navegue pelas cinco abas: “$t(common.microclimateEvidence)”, “$t(resultsPage.tabs.general)”, “$t(common.demographicPath)”, “$t(common.perceptionProfiles)” e “$t(resultsPage.tabs.audit)”.",
+              "Na primeira aba, clique em um grupo para ver os detalhes dele. Na comparação entre grupos, clique em uma variável e alterne o gráfico entre “$t(common.medians)” e “$t(common.means)”.",
+              "Para voltar aos cartões das pesquisas, use a seta ao lado do nome da pesquisa.",
+              "No cartão, clique em “$t(resultsPage.exportPdf)” para gerar o relatório. Na janela de impressão, escolha a opção de salvar como PDF.",
+              "Clique em “$t(resultsPage.exportFull)” para baixar a planilha com os testes e as comparações, ou em “$t(resultsPage.exportRepo)” para baixar uma cópia de segurança da pesquisa."
+            ],
+            note: "Cada aba começa com um quadro “Como ler esta aba”. Clique nele para ver a explicação dos resultados."
+          }
+        },
+        backupTitle: "Guardar e retomar o trabalho",
+        backupText: "As pesquisas ficam salvas somente neste navegador e neste computador. Limpar os dados de navegação pode apagá-las. Para guardar uma cópia ou continuar em outro computador:",
+        backupItems: [
+          "Na página “$t(menu.results)”, clique em “$t(resultsPage.exportRepo)” no cartão da pesquisa e guarde o arquivo. O botão aparece depois que a pesquisa é processada.",
+          "No outro computador, abra “$t(menu.data)”, escreva um nome, escolha esse arquivo e clique em “$t(dataPage.saveButton)”.",
+          "A pesquisa volta completa, com a limpeza, a classificação e os resultados."
+        ],
+        backupNote: "Esse arquivo contém todas as respostas da planilha original. Guarde-o em local seguro e não o divulgue.",
+        helpTitle: "Se algo não funcionar",
+        helpItems: [
+          {
+            problem: "A pesquisa não aparece em Processamento",
+            solution: "Abra “$t(menu.categorize)”, classifique as colunas e clique em “$t(categorizationPage.saveMappingButton)”."
+          },
+          {
+            problem: "A classificação não é salva",
+            solution: "Verifique se a menor e a maior nota da escala foram informadas. Sem elas, o sistema abre a janela da escala e não salva."
+          },
+          {
+            problem: "Mudei a limpeza ou a classificação, mas o resultado é o mesmo",
+            solution: "Os resultados só mudam depois de um novo cálculo. Em “$t(menu.process)”, abra a pesquisa, clique em “$t(processingPage.reprocessButton)” e refaça os passos. As decisões da conferência dos dados precisam ser marcadas novamente."
+          },
+          {
+            problem: "Os acentos aparecem trocados",
+            solution: "Salve a planilha em XLSX ou em “CSV UTF-8” e carregue-a de novo."
+          },
+          {
+            problem: "O cálculo não começa ou para com erro",
+            solution: "Confira a internet, feche outras abas e recarregue a página. Em redes institucionais, o endereço cdn.jsdelivr.net, de onde vêm as bibliotecas de cálculo, precisa estar liberado."
+          }
+        ]
       },
       dataPage: {
         uploadTitle: "Carregar Novos Dados",
@@ -831,6 +978,7 @@ const resources = {
         categorize: "Classification",
         process: "Processing",
         results: "Results",
+        instructions: "Instructions",
         settings: "Settings"
       },
       common: {
@@ -949,7 +1097,7 @@ const resources = {
         purposeLimits: "The results are indications, not a definitive diagnosis. They show where a closer look is worthwhile, and their interpretation rests with those who know the organization.",
         originTitle: "How it came about",
         originProduct: "ClimaLens is a Technical and Technological Product (PTT, in the Portuguese acronym), one of the outputs required to complete the master's degree. It was developed by Jorge Bernardino de Sousa Neto in the Professional Master's Program in Public Administration in National Network (PROFIAP), at the Federal University of Tocantins (UFT), Brazil.",
-        originResearch: "The system grew out of the study “Segmented Longitudinal Analysis of Organizational Climate at the Regional Electoral Court of Tocantins” (original title in Portuguese), supervised by Prof. Dr. Darlene Teixeira Castro. The study investigates the possible formation of group climates at the Court, based on the climate surveys of 2018, 2020, 2022, 2024 and 2026.",
+        originResearch: "The system grew out of the study “Segmented Longitudinal Analysis of Organizational Climate at the Regional Electoral Court of Tocantins” (original title in Portuguese), supervised by Prof. Dr. Darlene Teixeira Castro.",
         originMotivation: "The idea arose from the author's own need for an interactive tool, designed for this specific type of analysis, instead of relying solely on statistical software. With it, other institutions can also analyze their own climate surveys.",
         stepsTitle: "What you can do",
         steps: {
@@ -966,6 +1114,152 @@ const resources = {
         startTitle: "Where to start",
         startText: "The Instructions menu explains how to use the system, step by step. If you already know it, start by uploading your survey spreadsheet.",
         startButton: "Upload data"
+      },
+      instructionsPage: {
+        intro: "This step-by-step guide shows how to operate ClimaLens, from the spreadsheet to exporting the results. The stages follow the order of the sidebar menu, and each one depends on the previous one.",
+        summaryLabel: "Instruction sections",
+        stepTitle: "Stage {{number}}: {{name}}",
+        openPage: "Go to {{name}}",
+        beforeTitle: "Before you start",
+        beforeText: "Prepare the spreadsheet with the survey responses:",
+        beforeItems: [
+          "Use a CSV or XLSX file. In XLSX files, the system reads only the first sheet.",
+          "The first row must contain the column titles, without repetition. Each following row corresponds to one person.",
+          "Each question or characteristic (age, work unit, employment status) must have its own column.",
+          "Scores must be integers. Text responses, such as “Agree”, can be mapped to a score in Stage 3.",
+          "Remove names, ID numbers, e-mail addresses and any other data that identify people.",
+          "If you save as CSV from Excel, choose the “CSV UTF-8” type to preserve accented characters.",
+          "Stay connected to the internet: it is used to load the system and its calculation libraries."
+        ],
+        examplesTitle: "Sample files",
+        examplesText: "To practice without using real data, download one of the datasets below. Both contain the same 2,000 fictitious responses, with content in Portuguese.",
+        examples: {
+          raw: {
+            title: "Unclassified dataset",
+            text: "An ordinary spreadsheet, like one exported from a form. Use it to practice every stage, including “$t(menu.categorize)”.",
+            button: "Download unclassified dataset (CSV)"
+          },
+          processed: {
+            title: "Processed dataset",
+            text: "Comes with the cleaning, classification and results ready. Upload it in “$t(menu.data)” and go straight to “$t(menu.results)”.",
+            button: "Download processed dataset (CSV)"
+          }
+        },
+        exampleGuideTitle: "How to classify the unclassified dataset",
+        exampleGuideItems: [
+          "In Stage 3, click “$t(categorizationPage.dimensionsButton)” and add the nine dimensions in the table below.",
+          "Classify the columns according to the table. All items remain “$t(categorizationPage.normalDirectionItem)”.",
+          "In the scale button, choose “$t(categorizationPage.scalePresets.oneToFive)”. Leave the two texts found as “$t(categorizationPage.textAsNaOption)”.",
+          "Click “$t(categorizationPage.saveMappingButton)”."
+        ],
+        exampleColumnsHeader: "Columns",
+        exampleRows: [
+          { columns: "id", classification: "$t(categorizationPage.ignoreColumnOption)" },
+          { columns: "Sexo, Idade, Vínculo, Lotação and Cor/Raça", classification: "$t(categorizationPage.demographicOption)" },
+          { columns: "Q01 to Q06", classification: "Structure" },
+          { columns: "Q07 to Q12", classification: "Responsibility" },
+          { columns: "Q13 to Q18", classification: "Warmth" },
+          { columns: "Q19 to Q24", classification: "Support" },
+          { columns: "Q25 to Q30", classification: "Reward" },
+          { columns: "Q31 to Q35", classification: "Conflict" },
+          { columns: "Q36 to Q40", classification: "Standards" },
+          { columns: "Q41 to Q45", classification: "Identity" },
+          { columns: "Q46 to Q50", classification: "Risk" }
+        ],
+        steps: {
+          data: {
+            text: "Upload the survey spreadsheet.",
+            items: [
+              "In “$t(dataPage.repoNameLabel)”, enter a name that identifies the survey.",
+              "In “$t(dataPage.fileLabel)”, choose the file on your computer.",
+              "Click “$t(dataPage.saveButton)”. The survey appears under “$t(dataPage.localReposTitle)”, with the number of records and its current stage.",
+              "Check that the number of records matches the number of responses in the spreadsheet.",
+              "If necessary, use “$t(dataPage.renameButton)” to change the name or the trash icon to delete the survey."
+            ],
+            note: "Deleting a survey also removes its cleaning, classification and results. This action cannot be undone."
+          },
+          clean: {
+            text: "Choose what goes into the analysis. This stage is optional: if nothing is unchecked, all columns and rows are used.",
+            items: [
+              "On the survey card, click “$t(cleanPage.openTableWithName, {\"name\": \"survey name\"})”.",
+              "To leave out a column, uncheck the box next to its title.",
+              "To leave out a row, such as a test or a duplicate response, uncheck the box at the beginning of the row.",              
+              "Remember to uncheck the first column of the spreadsheet, which usually contains the date/time or a unique identifier.",
+              "Click “$t(cleanPage.saveButton)” before leaving the page."
+            ],
+            note: "Anything you uncheck is simply ignored. The data remain saved, and you can check them again whenever you want."
+          },
+          categorize: {
+            text: "Tell the system what each column is and which scale the questionnaire uses.",
+            items: [
+              "On the survey card, click “$t(categorizationPage.associateTitle, {\"name\": \"survey name\"})”.",
+              "Click “$t(categorizationPage.dimensionsButton)” and add any dimensions of your questionnaire that are not on the list. Unused dimensions do not affect the analysis.",
+              "In the “$t(categorizationPage.classificationHeader)” column, indicate whether each spreadsheet column is a “$t(categorizationPage.demographicOption)” or which climate dimension it belongs to. Leave anything you will not use as “$t(categorizationPage.ignoreColumnOption)”.",
+              "For negatively worded items, click “$t(categorizationPage.normalDirectionItem)” to change it to “$t(categorizationPage.invertedItemActive)”.",
+              "For demographic variables, use “$t(categorizationPage.groupButton)” to combine categories that are small or spelled differently. Give the same name to those that belong together.",
+              "Click “$t(categorizationPage.scaleButtonUndefined)” and enter the lowest and highest scores of the questionnaire and the score from which a response is favorable. There are shortcuts for the most common scales.",
+              "In the same window, map to a score the texts that count as responses. The others remain as “$t(categorizationPage.textAsNaOption)”.",
+              "Click “$t(categorizationPage.saveMappingButton)”."
+            ],
+            note: "Classify the items before opening the scale window: texts are listed only for columns already assigned to a dimension."
+          },
+          process: {
+            text: "Check the data and run the calculations.",
+            items: [
+              "On the survey card, click “$t(processingPage.configureAction, {\"name\": \"survey name\"})”.",
+              "Under “$t(processingPage.calculationMethodTitle)”, keep the selected options or choose others. The reference values are under “$t(processingPage.reviewEdit)”.",
+              "Click “$t(processingPage.step1Button)” and wait. The first run takes longer because it loads the calculation libraries.",
+              "In the data check, decide what to do in the panels that appear: merge categories with fewer than 5 people, keep or remove items with many missing responses, and reverse negatively worded items.",
+              "Select the dimensions to include in the analysis. If you leave any out, you can record the reason, which appears in the report.",
+              "Click “$t(processingPage.step2Button)” and wait for the calculation to finish.",
+              "Click “$t(processingPage.viewResultsButton)” to open the results page, or “$t(processingPage.reprocessButton)” to change the options and calculate again."
+            ],
+            note: "Keep the tab open during the calculation, which may take a few minutes with large datasets. The “$t(processingPage.runDirectButton)” button runs both steps without the pause for checking."
+          },
+          results: {
+            text: "View the results on screen or export them.",
+            items: [
+              "On the survey card, click “$t(resultsPage.openResultsWithName, {\"name\": \"survey name\"})”.",
+              "Browse the five tabs: “$t(common.microclimateEvidence)”, “$t(resultsPage.tabs.general)”, “$t(common.demographicPath)”, “$t(common.perceptionProfiles)” and “$t(resultsPage.tabs.audit)”.",
+              "On the first tab, click a group to see its details. In the comparison between groups, click a variable and switch the chart between “$t(common.medians)” and “$t(common.means)”.",
+              "To return to the survey cards, use the arrow next to the survey name.",
+              "On the card, click “$t(resultsPage.exportPdf)” to generate the report. In the print window, choose the option to save as PDF.",
+              "Click “$t(resultsPage.exportFull)” to download the spreadsheet with the tests and comparisons, or “$t(resultsPage.exportRepo)” to download a backup of the survey."
+            ],
+            note: "Each tab begins with a “How to read this tab” panel. Click it to see an explanation of the results."
+          }
+        },
+        backupTitle: "Saving and resuming your work",
+        backupText: "Surveys are saved only in this browser on this computer. Clearing browsing data may delete them. To keep a copy or continue on another computer:",
+        backupItems: [
+          "On the “$t(menu.results)” page, click “$t(resultsPage.exportRepo)” on the survey card and keep the file. The button appears after the survey has been processed.",
+          "On the other computer, open “$t(menu.data)”, enter a name, choose that file and click “$t(dataPage.saveButton)”.",
+          "The survey is fully restored, with its cleaning, classification and results."
+        ],
+        backupNote: "This file contains all the responses in the original spreadsheet. Keep it in a safe place and do not share it publicly.",
+        helpTitle: "If something does not work",
+        helpItems: [
+          {
+            problem: "The survey does not appear under Processing",
+            solution: "Open “$t(menu.categorize)”, classify the columns and click “$t(categorizationPage.saveMappingButton)”."
+          },
+          {
+            problem: "The classification is not saved",
+            solution: "Check that the lowest and highest scores of the scale have been entered. Without them, the system opens the scale window and does not save."
+          },
+          {
+            problem: "I changed the cleaning or classification, but the results are the same",
+            solution: "Results change only after a new calculation. In “$t(menu.process)”, open the survey, click “$t(processingPage.reprocessButton)” and repeat the steps. Decisions made in the data check must be selected again."
+          },
+          {
+            problem: "Accented characters are garbled",
+            solution: "Save the spreadsheet as XLSX or “CSV UTF-8” and upload it again."
+          },
+          {
+            problem: "The calculation does not start or stops with an error",
+            solution: "Check your internet connection, close other tabs and reload the page. On institutional networks, the address cdn.jsdelivr.net, which provides the calculation libraries, must be allowed."
+          }
+        ]
       },
       dataPage: {
         uploadTitle: "Upload New Data",

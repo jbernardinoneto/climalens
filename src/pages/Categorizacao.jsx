@@ -18,16 +18,15 @@ import {
 } from 'lucide-react';
 
 const DIMENSOES_PADRAO = [
-  'Comunicação',
-  'Estilo de chefia',
-  'Relacionamento Interpessoal',
-  'Desempenho e Qualidade',
-  'Ambiente e Condições de Trabalho',
-  'Imagem do Tribunal',
-  'Sentido de Realização',
-  'Política de Gestão de Pessoas e Benefícios',
-  'Carreira',
-  'Qualidade de Vida e Saúde',
+  'Estrutura (structure)',
+  'Responsabilidade (responsibility)',
+  'Calor humano (warmth)',
+  'Apoio (support)',
+  'Recompensa (reward)',
+  'Conflito (conflict)',
+  'Padrões (standards)',
+  'Identidade (identity)',
+  'Risco (risk)',  
 ];
 
 const ATALHOS_ESCALA = [

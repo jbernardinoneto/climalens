@@ -8,6 +8,7 @@ import Categorizacao from './pages/Categorizacao';
 import Processamento from './pages/Processamento';
 import Resultados from './pages/Resultados';
 import Inicio from './pages/Inicio';
+import Instrucoes from './pages/Instrucoes';
 
 function App() {
   return (
@@ -20,6 +21,7 @@ function App() {
           <Route path="categorizacao" element={<Categorizacao />} />
           <Route path="processamento" element={<Processamento />} />
           <Route path="resultados" element={<Resultados />} />
+          <Route path="instrucoes" element={<Instrucoes />} />
           <Route path="configuracoes" element={<Configuracoes />} />
         </Route>
       </Routes>
@@ -27,4 +29,4 @@ function App() {
   );
 }
 
-export default App;
+export default App;
