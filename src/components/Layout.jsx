@@ -7,6 +7,9 @@ import {
   Tags, Cpu, BarChart3, Settings,
   PanelLeftClose, PanelLeft, Check, Globe
 } from 'lucide-react';
+import logo from '../assets/logo.png';
+import logoUft from '../assets/uft.png';
+import logoProfiap from '../assets/profiap.png';
 
 const LANGUAGES = [
   { code: 'pt', label: 'Português', short: 'PT' },
@@ -86,11 +89,11 @@ export default function Layout() {
       >
         <div className="mx-auto block shrink-0 pt-2">
           <a
-            href="/"
+            href={import.meta.env.BASE_URL}
             aria-label={`${t('layout.brandNameAlt')} - ${t('layout.brandHomeAlt')}`}
           >
             <img
-              src="src/assets/logo.png"
+              src={logo}
               alt=""
               aria-hidden="true"
               width="150"
@@ -184,7 +187,7 @@ export default function Layout() {
               rel="noopener noreferrer"
               className="p-1 hover:bg-slate-100 rounded-lg transition-colors"
             >
-              <img src="public/uft.png" alt="" aria-hidden="true" width="24" />
+              <img src={logoUft} alt="" aria-hidden="true" width="24" />
             </a>
             <a
               href="https://profiap.org.br/"
@@ -193,7 +196,7 @@ export default function Layout() {
               rel="noopener noreferrer"
               className="p-1 hover:bg-slate-100 rounded-lg transition-colors"
             >
-              <img src="public/profiap.png" alt="" aria-hidden="true" width="40" />
+              <img src={logoProfiap} alt="" aria-hidden="true" width="40" />
             </a>
           </div>
           <p>

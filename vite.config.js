@@ -8,5 +8,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],  
-  base: '/climalens/', 
+  base: '/climalens/',
+  // O worker importa o Pyodide de um endereço externo; isso exige o formato de módulo ES
+  worker: { format: 'es' },
 })

@@ -17,6 +17,9 @@ import {
 } from 'recharts';
 import OrigensAusencia from './OrigensAusencia';
 import { traduzirRegra, traduzirTextoMotor } from './textosMotor';
+import LOGO from '../assets/logo.png';
+import LOGO_UFT from '../assets/uft.png';
+import LOGO_PROFIAP from '../assets/profiap.png';
 
 /**
  * Relatório dos resultados em layout sequencial, próprio para PDF (A4 em pé).
@@ -30,10 +33,6 @@ import { traduzirRegra, traduzirTextoMotor } from './textosMotor';
 
 // Endereço público do ClimaLens, ex.: 'www.exemplo.com.br'. Vazio, a linha do link não aparece no PDF.
 const ENDERECO_SISTEMA = 'https://jbernardinoneto.github.io/climalens';
-// Imagens da pasta public/, as mesmas do menu lateral
-const LOGO = `${import.meta.env.BASE_URL}src/assets/logo.png`;
-const LOGO_UFT = `${import.meta.env.BASE_URL}src/assets/uft.png`;
-const LOGO_PROFIAP = `${import.meta.env.BASE_URL}src/assets/profiap.png`;
 const REPOSITORIO_CODIGO = 'https://github.com/jbernardinoneto/climalens';
 
 const LARGURA = 700; // largura útil do A4 (210 mm menos margens), em pixels
