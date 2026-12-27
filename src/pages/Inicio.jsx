@@ -13,15 +13,43 @@ const ETAPAS = [
   { path: '/resultados', menu: 'menu.results', texto: 'homePage.steps.results', icon: BarChart3 },
 ];
 
+// Nomes que viram link para o Currículo Lattes onde aparecem no texto
+const CURRICULOS = {
+  'Jorge Bernardino de Sousa Neto': 'https://busca-cv-lattes.cnpq.br/curriculo/9931503249731680',
+  'Darlene Teixeira Castro': 'https://busca-cv-lattes.cnpq.br/curriculo/8766578585291045',
+};
+
+function TextoComCurriculos({ texto, aviso }) {
+  const partes = texto.split(new RegExp(`(${Object.keys(CURRICULOS).join('|')})`));
+  return partes.map((parte, i) =>
+    CURRICULOS[parte] ? (
+      <a
+        key={i}
+        href={CURRICULOS[parte]}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-sky-800 underline hover:text-sky-900"
+      >
+        {parte}
+        <span className="sr-only"> {aviso}</span>
+      </a>
+    ) : (
+      parte
+    )
+  );
+}
+
 export default function Inicio() {
   const { t } = useTranslation();
 
   return (
     <div className="max-w-4xl space-y-8 text-gray-700 leading-relaxed">
       <header className="space-y-3">
+        <img src="public/logo.png" alt="Logo" className="block mx-auto mb-4" />
         <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-          <Home className="shrink-0 text-sky-700" aria-hidden="true" />
-          {t('homePage.title')}
+          
+            <Home className="shrink-0 text-sky-700" aria-hidden="true" />
+            {t('homePage.title')}          
         </h1>
         <p className="text-lg">{t('homePage.intro')}</p>
       </header>
@@ -39,8 +67,12 @@ export default function Inicio() {
         <h2 id="inicio-origem" className="text-lg font-semibold text-gray-800">
           {t('homePage.originTitle')}
         </h2>
-        <p>{t('homePage.originProduct')}</p>
-        <p>{t('homePage.originResearch')}</p>
+        <p>
+          <TextoComCurriculos texto={t('homePage.originProduct')} aviso={t('layout.opensInNewTab')} />
+        </p>
+        <p>
+          <TextoComCurriculos texto={t('homePage.originResearch')} aviso={t('layout.opensInNewTab')} />
+        </p>
         <p>{t('homePage.originMotivation')}</p>
       </section>
 
