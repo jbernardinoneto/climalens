@@ -1,0 +1,201 @@
+id;unidade;sexo;faixa_etaria;vinculo;escolaridade;Q01;Q02;Q03;Q04;Q05;Q06;Q07;Q08;Q09;Q10;Q11;Q12;Q13;Q14;Q15;Q16;Q17;Q18;Q19;Q20;Q21;Q22;Q23;Q24;Q25;Q26;Q27;Q28;Q29;Q30;Q31;Q32
+1;Unidade A;Masculino;Até 30;Requisitado;Médio;3;;4;2;4;4;3;4;5;2;3;3;3;2;2;3;2;2;3;5;2;1;3;3;2;2;3;3;2;2;4;1
+2;Unidade B;Masculino;Até 30;Comissionado;Superior;4;4;3;4;4;3;3;2;5;5;4;4;4;2;3;2;5;5;5;5;4;2;4;4;4;2;5;3;2;4;2;4
+3;Unidade B;Feminino;41 a 50;Efetivo;Médio;3;;1;4;4;3;4;4;5;5;3;5;4;2;4;5;1;4;5;4;4;4;3;3;4;4;4;4;4;4;4;4
+4;Unidade E;Masculino;31 a 40;Requisitado;Pós-graduação;3;3;1;5;2;5;4;5;4;5;5;5;4;1;5;4;5;4;5;5;4;5;4;5;3;4;4;4;3;4;5;4
+5;Unidade A;Masculino;41 a 50;Comissionado;Superior;2;4;4;3;2;3;2;4;4;2;4;2;3;3;2;3;4;4;1;3;4;4;2;3;4;;4;4;3;3;4;3
+6;Unidade D;Masculino;Acima de 50;Comissionado;Pós-graduação;3;;3;4;4;4;3;4;2;3;2;5;2;4;5;4;4;5;2;4;4;3;3;5;4;3;4;3;2;3;4;2
+7;Unidade E;Feminino;Acima de 50;Efetivo;Superior;5;3;2;4;3;5;4;5;5;4;4;5;5;1;3;4;3;5;5;5;3;4;5;3;;4;4;5;4;5;3;4
+8;Unidade C;Feminino;Até 30;Efetivo;Médio;5;4;2;3;;2;2;2;2;2;4;3;3;2;3;2;2;3;3;2;;4;2;3;1;2;4;3;2;3;3;4
+9;Unidade C;Masculino;41 a 50;Comissionado;Superior;4;2;4;3;3;2;2;;3;2;1;3;2;3;2;3;2;2;2;2;4;3;2;2;;1;3;4;1;2;3;2
+10;Unidade A;Feminino;Até 30;Efetivo;Superior;4;3;2;1;3;4;3;3;5;2;4;2;2;4;2;;5;4;4;;2;2;4;3;3;3;3;;2;4;3;2
+11;Unidade A;Feminino;41 a 50;Comissionado;Superior;3;2;3;4;;4;4;;4;3;3;2;3;4;2;4;3;4;2;3;3;1;2;2;3;3;4;2;4;4;2;2
+12;Unidade A;Feminino;41 a 50;Efetivo;Superior;3;2;2;2;2;3;4;3;4;5;5;3;4;3;3;3;3;4;4;5;5;3;4;3;4;4;3;5;;5;4;4
+13;Unidade C;Feminino;31 a 40;Efetivo;Superior;3;4;3;4;2;3;3;2;4;3;4;2;4;1;3;5;;2;2;2;2;;;3;4;4;5;4;2;2;3;4
+14;Unidade B;Masculino;Até 30;Efetivo;Médio;2;4;3;5;2;3;3;4;5;2;;5;2;3;3;3;4;4;3;5;4;3;4;3;4;3;3;3;4;5;3;2
+15;Unidade D;Feminino;Acima de 50;Requisitado;Superior;3;3;3;3;3;4;1;3;3;4;4;4;3;3;2;4;3;4;;4;3;;3;;3;5;3;3;4;1;3;4
+16;Unidade B;Feminino;Acima de 50;Efetivo;Pós-graduação;5;3;1;3;4;3;4;5;4;4;3;3;4;1;4;3;5;3;2;2;2;3;5;5;4;4;3;4;4;4;3;4
+17;Unidade C;Feminino;31 a 40;Efetivo;Médio;4;2;;3;2;3;2;2;5;4;5;5;4;3;2;2;2;3;2;3;3;2;4;4;2;4;3;2;3;4;4;2
+18;Unidade E;Masculino;Até 30;Efetivo;Médio;5;5;1;5;4;;4;3;4;5;3;4;5;2;5;5;4;;5;5;4;4;4;4;4;5;5;4;5;5;4;5
+19;Unidade B;Masculino;Até 30;Efetivo;Superior;4;3;3;3;4;2;3;4;4;1;5;3;3;3;3;4;3;3;3;2;4;2;3;;4;4;3;3;3;3;3;3
+20;Unidade D;Feminino;41 a 50;Efetivo;Pós-graduação;3;4;2;4;4;3;4;4;4;5;3;4;;1;3;4;5;3;4;4;3;5;3;2;5;5;4;4;4;3;4;4
+21;Unidade E;Masculino;31 a 40;Requisitado;Superior;5;4;3;3;3;3;3;4;3;4;4;3;2;2;3;5;2;3;4;3;4;;3;3;5;3;4;2;2;;3;4
+22;Unidade A;Masculino;31 a 40;Efetivo;Pós-graduação;4;4;4;3;;4;3;4;5;4;5;4;3;3;2;3;3;3;2;4;4;;3;4;2;;4;3;4;4;5;
+23;Unidade C;Masculino;Acima de 50;Efetivo;Pós-graduação;3;4;2;3;3;2;2;;3;3;3;3;5;2;2;4;2;3;3;2;4;3;2;3;3;3;2;3;5;2;4;4
+24;Unidade A;Masculino;41 a 50;Efetivo;Pós-graduação;3;2;4;1;3;4;3;3;3;3;3;3;2;3;3;1;;2;1;3;3;2;3;3;1;1;2;2;2;4;3;
+25;Unidade A;Masculino;Até 30;Efetivo;Médio;2;3;1;5;2;4;2;4;3;;3;2;2;1;3;3;1;3;2;;4;2;5;4;3;5;3;4;3;3;;4
+26;Unidade B;Feminino;Até 30;Efetivo;Superior;5;5;3;4;4;3;3;3;3;4;;4;4;2;3;2;5;5;4;4;3;4;5;5;5;3;5;4;3;2;4;5
+27;Unidade A;Masculino;41 a 50;Efetivo;Superior;4;;4;;3;;;3;;;;4;4;;5;4;;;3;;;5;;;;;;5;;;3;
+28;Unidade B;Feminino;31 a 40;Efetivo;Superior;3;4;3;4;3;4;5;4;3;4;3;2;2;3;4;5;5;4;3;5;5;5;4;4;3;4;2;5;4;3;3;4
+29;Unidade D;Feminino;Até 30;Efetivo;Superior;3;3;4;3;4;3;4;5;;4;3;3;5;3;4;3;4;2;3;3;4;3;;4;5;3;4;2;2;3;2;4
+30;Unidade A;Masculino;41 a 50;Comissionado;Pós-graduação;5;4;3;3;4;5;4;5;4;4;5;5;4;1;5;4;5;3;5;4;5;4;3;5;;4;4;4;4;4;3;5
+31;Unidade B;;41 a 50;Requisitado;Pós-graduação;3;3;3;5;4;4;4;4;2;3;4;4;3;4;3;4;3;2;4;;3;4;4;;5;3;4;4;3;2;3;2
+32;Unidade B;Feminino;Até 30;Efetivo;Médio;2;3;3;2;3;3;4;4;3;;2;3;2;3;3;3;3;3;4;4;3;4;4;3;5;4;3;4;3;4;3;4
+33;Unidade B;Feminino;41 a 50;Efetivo;Pós-graduação;5;5;2;3;2;4;4;5;3;4;5;5;4;2;5;5;3;;4;4;5;4;4;3;5;4;5;5;4;4;4;4
+34;Unidade A;Feminino;31 a 40;Requisitado;Pós-graduação;3;4;;4;3;4;3;3;2;3;3;3;4;3;5;4;3;4;4;3;3;4;3;3;2;2;3;3;4;3;;2
+35;Unidade D;Feminino;Até 30;Efetivo;Superior;5;4;3;5;5;2;5;5;5;5;3;5;3;1;5;4;3;3;;5;5;3;4;4;3;3;4;;5;3;4;3
+36;Unidade C;Masculino;Acima de 50;Efetivo;Pós-graduação;4;5;1;4;2;3;2;;4;;4;4;5;3;5;5;2;2;2;2;5;5;4;4;5;2;3;4;4;5;5;5
+37;Unidade D;Masculino;31 a 40;Efetivo;Superior;5;5;;4;5;;4;3;;3;3;4;3;;4;2;3;4;5;5;4;2;5;3;3;3;4;4;5;4;4;5
+38;Unidade A;Masculino;31 a 40;Efetivo;Médio;4;3;3;2;4;2;;4;3;4;;4;3;4;5;4;3;4;3;3;5;4;5;5;5;3;4;3;5;4;4;4
+39;Unidade C;Masculino;Acima de 50;Efetivo;Médio;1;4;4;4;2;2;2;3;2;3;3;4;2;4;2;3;3;3;2;2;3;3;4;4;2;4;3;2;4;2;3;3
+40;Unidade B;Masculino;Acima de 50;Efetivo;Pós-graduação;3;4;2;4;4;4;3;3;;5;4;3;3;1;4;5;4;3;3;4;5;4;4;2;4;3;5;5;3;5;3;3
+41;Unidade D;Masculino;31 a 40;Comissionado;Médio;5;3;3;4;3;2;4;5;3;3;1;5;5;3;3;5;4;3;4;3;2;5;3;3;5;5;4;3;5;5;4;5
+42;Unidade C;Masculino;Acima de 50;Efetivo;Superior;4;3;2;4;2;3;3;3;3;3;4;3;3;2;4;4;2;2;2;2;4;2;4;5;1;5;5;2;1;3;4;4
+43;Unidade D;Feminino;Acima de 50;Comissionado;Superior;3;5;1;5;3;5;5;5;4;5;5;3;5;3;4;4;4;5;4;3;4;5;3;3;4;5;5;4;3;5;4;4
+44;Unidade B;Masculino;Até 30;Efetivo;Pós-graduação;2;4;1;3;3;4;4;2;4;3;3;3;4;1;4;;4;5;3;3;2;3;3;5;2;3;4;4;2;3;3;5
+45;Unidade B;Feminino;31 a 40;Requisitado;Pós-graduação;4;4;4;4;2;4;2;2;3;3;3;3;4;5;5;;4;3;5;4;3;4;3;3;3;;3;3;3;4;2;4
+46;Unidade D;Masculino;Até 30;Efetivo;Superior;3;4;3;3;4;5;4;5;2;4;4;4;4;2;4;3;5;5;3;4;4;5;3;;4;4;4;4;4;5;5;2
+47;Unidade A;Feminino;Acima de 50;Efetivo;Superior;4;3;4;5;3;3;3;3;4;2;1;3;3;4;2;1;3;4;3;2;3;4;2;3;;1;2;3;2;2;2;2
+48;Unidade B;Masculino;Até 30;Requisitado;Pós-graduação;5;4;3;4;4;4;3;4;5;5;4;4;5;2;5;4;4;5;5;4;4;5;3;5;3;3;4;3;5;4;3;3
+49;Unidade C;Feminino;Até 30;Efetivo;Pós-graduação;3;4;4;4;2;3;3;3;5;2;5;4;4;3;3;3;3;3;3;2;3;5;4;3;4;4;4;3;4;3;3;3
+50;Unidade C;Masculino;31 a 40;Comissionado;Superior;3;4;2;3;3;3;2;3;3;3;2;5;4;2;2;1;2;2;3;;4;3;3;5;5;;3;2;4;4;4;3
+51;Unidade B;Feminino;31 a 40;Efetivo;Médio;2;2;3;3;2;3;3;;5;2;4;1;2;4;3;3;3;;3;1;4;1;4;4;3;2;4;3;4;3;2;2
+52;Unidade D;Masculino;Até 30;Requisitado;Pós-graduação;4;5;2;2;3;4;4;4;4;3;4;2;4;4;3;3;3;4;3;5;3;4;2;3;3;4;3;3;3;3;3;5
+53;Unidade B;Feminino;41 a 50;Efetivo;Superior;3;5;3;4;3;5;5;;4;;3;5;4;1;5;4;5;4;4;4;2;3;5;4;4;5;5;4;4;5;4;4
+54;Unidade A;Feminino;31 a 40;Efetivo;Médio;1;3;;4;3;;3;4;2;3;2;3;5;2;3;2;2;2;2;3;3;4;3;3;3;3;3;4;2;5;3;2
+55;Unidade A;Feminino;Acima de 50;Efetivo;Superior;4;4;5;2;4;2;3;2;1;4;3;3;2;;2;1;;3;2;3;1;2;1;2;2;2;2;2;3;2;3;2
+56;Unidade A;Feminino;Acima de 50;Efetivo;Superior;5;3;3;3;5;2;5;5;5;4;;4;;2;5;3;5;4;3;4;3;5;3;5;5;4;5;4;4;4;3;4
+57;Unidade A;Masculino;41 a 50;Efetivo;Superior;4;5;2;2;5;3;3;3;5;3;2;3;4;3;2;4;4;3;3;4;3;2;5;3;3;5;5;4;1;5;4;2
+58;Unidade B;Feminino;41 a 50;Efetivo;Pós-graduação;;3;3;4;5;5;4;3;4;3;5;3;;3;4;3;5;3;5;5;4;4;3;4;3;3;5;5;4;3;;4
+59;Unidade C;Feminino;41 a 50;Requisitado;Superior;3;1;4;3;3;2;2;2;4;4;3;3;3;4;3;3;2;2;2;2;4;1;1;2;3;3;4;3;5;3;4;3
+60;Unidade B;Masculino;Até 30;Requisitado;Superior;4;5;4;3;4;4;3;3;4;3;;3;3;2;4;4;4;2;4;4;4;4;3;4;4;3;4;4;4;3;2;5
+61;Unidade E;Masculino;Acima de 50;Efetivo;Superior;3;5;;3;2;;4;3;4;5;4;4;3;2;5;4;4;5;4;5;4;4;5;4;5;3;4;3;3;5;5;3
+62;Unidade A;Feminino;Acima de 50;Requisitado;Superior;3;3;3;;4;2;3;1;5;3;4;2;3;3;5;3;4;3;2;4;3;4;3;4;3;3;4;2;4;3;4;5
+63;Unidade B;Feminino;41 a 50;Efetivo;Pós-graduação;;2;1;2;3;3;4;3;3;5;4;2;5;4;4;;;2;3;3;4;3;3;4;5;2;1;4;4;4;4;5
+64;Unidade A;Feminino;Acima de 50;Efetivo;Superior;;2;2;3;5;;;;;;;;;1;;5;3;;;;;;;;;;5;4;4;5;4;
+65;Unidade C;Feminino;Até 30;Efetivo;Superior;4;3;4;2;3;3;2;3;4;2;4;1;2;3;5;1;2;2;2;3;4;5;3;5;5;5;2;;3;3;4;4
+66;Unidade A;Masculino;Acima de 50;Efetivo;Superior;5;2;4;3;5;4;3;4;3;5;4;2;3;1;3;3;3;;3;3;3;2;3;3;3;4;2;4;3;4;4;3
+67;Unidade B;Feminino;Até 30;Comissionado;Pós-graduação;3;3;3;4;3;3;;5;2;4;4;4;1;3;3;;3;5;4;4;4;3;4;3;5;3;3;3;3;3;4;4
+68;Unidade D;Feminino;Acima de 50;Efetivo;Pós-graduação;3;4;;5;5;3;;5;3;3;;4;5;2;5;5;5;4;4;5;5;5;4;4;5;5;4;5;4;5;4;3
+69;Unidade A;Masculino;Acima de 50;Efetivo;Pós-graduação;3;4;3;3;3;4;3;3;4;2;4;3;5;2;4;3;1;4;3;1;3;4;3;3;2;2;3;3;1;1;3;4
+70;Unidade D;Masculino;Até 30;Efetivo;Superior;3;3;2;5;3;5;4;5;5;4;4;5;5;1;4;;4;4;5;3;4;5;4;3;4;4;3;3;4;4;5;5
+71;Unidade A;Masculino;31 a 40;Requisitado;Superior;5;4;1;3;4;4;4;4;;5;4;3;5;1;5;4;3;3;3;5;3;4;3;2;3;2;4;5;4;4;4;3
+72;Unidade D;Masculino;Até 30;Efetivo;Médio;5;4;2;3;3;3;5;4;2;3;4;4;3;2;3;4;3;2;3;3;3;3;4;4;4;;3;2;4;3;4;3
+73;Unidade A;Feminino;31 a 40;Requisitado;Pós-graduação;4;5;1;3;3;4;5;5;4;4;4;3;5;1;3;5;4;4;3;2;2;4;5;5;3;;4;5;4;3;4;4
+74;Unidade A;Masculino;Acima de 50;Efetivo;Superior;3;3;2;4;3;5;3;4;5;4;3;5;3;1;4;4;3;5;4;5;5;4;3;4;4;4;3;3;4;3;4;5
+75;Unidade B;Feminino;41 a 50;Efetivo;Pós-graduação;5;;1;2;5;5;4;2;5;4;4;5;4;2;4;5;;4;3;3;4;5;3;4;4;5;4;4;5;4;4;4
+76;Unidade D;Feminino;Até 30;Efetivo;Superior;5;3;1;5;4;5;5;4;5;4;5;;5;1;4;4;3;4;5;5;3;;5;;5;;4;4;5;5;4;3
+77;Unidade D;Masculino;41 a 50;Efetivo;Superior;2;3;3;4;3;3;4;4;3;5;2;3;2;3;3;;4;2;3;2;4;2;3;3;;3;3;1;2;4;;2
+78;Unidade B;Masculino;Até 30;Efetivo;Pós-graduação;4;3;3;4;3;3;3;3;4;2;2;4;3;4;3;3;4;5;3;3;2;5;2;2;2;3;3;4;2;2;3;4
+79;Unidade D;Masculino;Até 30;Efetivo;Pós-graduação;2;4;4;3;2;3;4;4;4;2;2;3;3;3;3;3;5;2;3;4;4;1;2;3;3;4;3;3;;2;3;3
+80;Unidade E;Masculino;41 a 50;Efetivo;Médio;5;;3;5;2;4;5;4;4;3;3;4;3;4;3;5;5;4;2;4;5;3;4;3;5;4;5;4;4;5;3;5
+81;Unidade B;Masculino;Acima de 50;Requisitado;Superior;4;5;2;5;3;3;5;4;4;4;4;2;5;1;5;3;5;5;4;;4;4;4;5;;5;4;5;3;5;4;
+82;Unidade C;Masculino;Até 30;Requisitado;Médio;5;5;2;5;2;;3;2;4;5;;4;5;3;4;5;3;2;3;2;5;5;4;;5;4;4;3;4;5;5;4
+83;Unidade B;Feminino;41 a 50;Efetivo;Médio;5;4;2;4;2;3;4;4;3;4;3;5;4;2;2;4;3;;5;4;;;5;5;4;3;5;5;5;4;3;4
+84;Unidade A;;41 a 50;Efetivo;Médio;3;3;2;4;5;5;5;3;5;4;3;4;3;1;5;3;4;3;4;;5;5;4;4;4;4;3;4;3;5;4;4
+85;Unidade D;Masculino;41 a 50;Efetivo;Pós-graduação;4;5;;2;3;2;4;3;3;3;4;4;4;3;3;3;4;5;4;4;5;4;5;2;5;3;3;5;4;1;4;3
+86;Unidade A;Masculino;Acima de 50;Efetivo;Pós-graduação;4;3;3;3;5;3;4;3;2;5;4;4;3;3;;4;4;5;5;4;5;4;5;4;;3;3;3;5;4;4;4
+87;Unidade C;Masculino;31 a 40;Efetivo;Pós-graduação;4;4;1;5;2;2;3;3;3;4;4;4;4;2;4;3;3;2;2;2;3;3;4;4;;5;3;5;3;5;3;3
+88;Unidade A;Masculino;Até 30;Efetivo;Pós-graduação;3;3;3;3;5;2;4;2;4;;3;3;1;3;3;2;3;5;3;3;2;3;3;3;2;4;3;3;3;2;4;
+89;Unidade A;Masculino;Até 30;Efetivo;Pós-graduação;3;5;4;2;4;3;3;1;4;2;5;2;5;2;4;5;2;4;4;3;4;3;2;5;2;4;4;2;5;;3;5
+90;Unidade A;Masculino;31 a 40;Comissionado;Superior;5;;3;3;4;3;2;4;4;2;3;2;4;3;3;3;5;3;5;4;;4;4;4;4;4;4;5;4;3;3;3
+91;Unidade A;Feminino;41 a 50;Efetivo;Superior;4;4;2;4;5;4;4;5;3;4;5;4;3;3;5;4;4;5;3;4;3;4;5;4;4;5;3;3;3;;5;4
+92;Unidade A;Feminino;Acima de 50;Efetivo;Superior;4;3;2;5;3;5;4;3;2;2;;4;3;4;3;2;3;2;;5;3;3;5;3;4;3;4;4;3;5;2;
+93;Unidade C;Masculino;41 a 50;Requisitado;Superior;2;2;4;2;3;;2;2;5;1;2;2;1;2;3;2;3;3;2;2;1;;5;4;;2;1;2;3;3;2;2
+94;Unidade D;Masculino;31 a 40;Efetivo;Superior;;2;2;3;4;2;2;5;5;2;3;4;4;1;;4;3;3;5;5;5;4;5;3;5;3;3;5;2;4;4;3
+95;Unidade D;Feminino;Acima de 50;Efetivo;Superior;3;5;4;1;4;4;3;1;3;4;3;;1;3;2;3;4;3;4;;4;4;2;3;3;4;2;3;4;4;4;2
+96;Unidade D;Masculino;41 a 50;Efetivo;Superior;2;4;2;2;3;3;3;2;3;3;4;4;3;4;4;4;3;2;3;;;3;3;5;4;3;2;4;5;4;3;5
+97;Unidade B;Masculino;Até 30;Requisitado;Pós-graduação;2;3;2;5;5;5;4;5;4;4;3;;4;2;4;4;4;4;5;4;2;;4;4;3;3;4;4;3;3;;4
+98;Unidade B;Feminino;41 a 50;Efetivo;Superior;4;4;;2;3;4;3;;4;2;2;3;3;4;4;1;4;;2;3;3;4;5;3;3;4;4;2;3;;3;3
+99;Unidade D;Masculino;Acima de 50;Comissionado;Superior;2;4;1;5;3;3;2;5;3;3;4;4;3;3;2;2;3;4;2;3;4;3;3;2;2;4;4;3;3;4;5;4
+100;Unidade C;Masculino;Acima de 50;Efetivo;Superior;3;3;1;4;;3;3;3;4;4;5;4;5;2;3;5;2;2;2;2;4;3;4;;4;5;5;4;4;4;4;5
+101;Unidade C;Feminino;41 a 50;Comissionado;Pós-graduação;5;5;2;2;;2;3;2;4;3;3;4;5;2;5;5;2;2;2;2;3;5;;;4;5;5;4;5;5;5;4
+102;Unidade B;Feminino;41 a 50;Comissionado;Pós-graduação;;4;;5;4;;;;4;4;;;;2;4;;;;4;;;;;2;;;5;;;;4;3
+103;Unidade A;Feminino;41 a 50;Requisitado;Superior;3;4;3;3;3;3;3;5;4;3;4;4;3;2;4;3;4;3;3;2;5;4;5;1;3;4;2;4;5;1;5;3
+104;Unidade E;Feminino;Até 30;Efetivo;Superior;3;;4;3;4;2;3;3;1;4;3;2;2;3;4;4;3;3;2;2;4;3;2;2;1;3;3;4;3;4;3;1
+105;Unidade C;Feminino;Até 30;Efetivo;Superior;2;2;3;;2;3;;2;5;3;4;3;2;5;3;;2;3;;;3;3;3;4;2;2;3;3;3;3;4;4
+106;Unidade A;Feminino;41 a 50;Efetivo;Superior;4;3;4;3;2;4;;5;4;3;5;3;4;2;2;4;4;3;4;2;3;4;3;4;3;4;2;5;4;4;4;5
+107;Unidade A;Masculino;41 a 50;Efetivo;Superior;5;5;3;3;3;4;5;5;5;5;5;4;3;2;4;4;3;5;5;3;4;5;5;4;5;4;4;5;5;4;5;3
+108;Unidade B;Masculino;Até 30;Efetivo;Superior;2;4;;2;4;3;4;4;4;3;4;5;4;1;4;3;4;5;3;4;4;4;4;5;2;3;5;4;4;3;4;4
+109;Unidade E;Masculino;Acima de 50;Comissionado;Superior;4;4;1;5;3;3;5;3;3;5;3;3;3;2;5;4;4;4;3;4;3;4;4;5;4;4;4;4;4;4;4;3
+110;Unidade B;Masculino;Até 30;Requisitado;Superior;4;4;2;3;3;5;3;5;3;5;5;5;4;;3;3;3;4;3;5;2;3;5;4;5;5;3;3;4;5;3;
+111;Unidade E;Feminino;Até 30;Requisitado;Pós-graduação;4;4;3;4;4;;4;4;;3;4;4;5;;1;4;4;3;;4;2;3;4;3;4;3;3;1;4;2;2;3
+112;Unidade C;Feminino;Até 30;Efetivo;Pós-graduação;;3;2;4;;3;3;2;3;3;3;3;3;3;2;3;3;2;2;3;4;3;3;4;3;3;3;4;4;3;;3
+113;Unidade B;Feminino;Até 30;Efetivo;Pós-graduação;5;4;1;4;5;5;5;;5;5;5;5;4;2;4;5;5;5;4;5;5;5;5;4;5;5;4;4;5;3;5;5
+114;Unidade B;Feminino;41 a 50;Requisitado;Superior;5;4;3;3;5;4;4;1;2;;4;2;4;3;4;4;4;3;3;4;3;4;3;3;5;3;4;3;3;3;3;4
+115;Unidade A;Feminino;41 a 50;Efetivo;Superior;;3;2;2;3;5;3;3;3;3;3;5;3;3;3;3;4;4;4;3;3;5;3;2;;3;3;4;5;3;3;3
+116;Unidade A;Feminino;Acima de 50;Efetivo;Superior;1;2;2;4;2;4;2;2;1;3;2;;4;5;1;4;2;1;2;4;3;4;;3;3;4;3;4;1;2;1;3
+117;Unidade C;Feminino;Até 30;Efetivo;Superior;2;3;1;3;2;2;2;3;4;4;3;3;5;2;4;4;2;2;2;2;4;4;4;3;2;4;4;4;3;4;4;3
+118;Unidade A;Feminino;Acima de 50;Efetivo;Pós-graduação;4;2;;3;5;3;5;5;3;1;3;3;4;2;4;1;3;4;3;4;3;4;3;3;3;3;4;3;5;3;4;2
+119;Unidade B;Feminino;Acima de 50;Efetivo;Pós-graduação;3;3;2;2;2;4;3;4;3;4;4;2;4;2;3;3;5;3;3;5;2;3;4;4;;5;4;4;4;3;3;4
+120;Unidade C;Masculino;31 a 40;Requisitado;Médio;4;2;3;3;3;2;2;2;3;4;3;2;2;2;4;2;2;2;2;3;3;3;3;3;3;3;4;3;2;2;2;3
+121;Unidade E;Feminino;41 a 50;Efetivo;Superior;;4;1;5;4;4;5;5;5;4;5;4;3;1;5;5;4;3;5;5;5;5;3;5;3;5;4;4;5;4;5;4
+122;Unidade B;Masculino;Acima de 50;Efetivo;Médio;5;4;1;5;5;5;3;4;3;5;;5;5;2;4;4;5;4;4;5;4;5;4;3;5;4;5;5;4;4;4;3
+123;Unidade B;;41 a 50;Comissionado;Médio;4;5;1;;5;3;4;2;3;;4;4;4;2;4;5;4;3;5;3;;5;3;4;4;2;3;4;4;3;4;4
+124;Unidade A;Feminino;41 a 50;Requisitado;Superior;3;2;3;2;3;;4;2;5;4;3;1;2;2;2;3;3;2;3;1;4;3;2;2;3;4;3;4;2;2;3;
+125;Unidade D;Feminino;31 a 40;Efetivo;Médio;3;4;3;5;4;3;4;3;4;4;5;3;4;3;5;5;4;4;5;;5;5;;3;5;4;5;3;5;5;5;5
+126;Unidade B;Masculino;31 a 40;Requisitado;Pós-graduação;5;1;2;4;2;3;3;3;5;4;;3;3;3;3;4;3;3;5;2;3;4;5;2;4;3;2;2;3;;3;3
+127;Unidade B;Masculino;Até 30;Efetivo;Pós-graduação;2;3;;3;3;5;3;5;2;3;4;4;3;3;4;4;3;;3;4;3;4;3;4;3;2;2;3;5;3;3;
+128;Unidade A;Masculino;31 a 40;Efetivo;Superior;4;4;1;5;5;4;5;3;4;5;5;4;4;1;4;5;5;4;5;3;2;3;4;4;2;5;4;4;3;3;5;4
+129;Unidade A;Masculino;41 a 50;Efetivo;Pós-graduação;2;4;4;4;2;2;4;3;2;3;3;2;1;;2;4;4;4;4;4;2;;4;2;3;4;3;5;3;2;3;3
+130;Unidade B;Feminino;31 a 40;Efetivo;Superior;5;2;2;3;3;4;1;3;4;5;4;5;;4;3;4;3;5;4;3;3;2;3;;2;4;;3;3;4;3;3
+131;Unidade B;Feminino;Acima de 50;Requisitado;Pós-graduação;;2;1;2;3;1;3;3;4;3;4;4;2;2;4;3;5;3;2;4;3;4;3;2;3;4;3;3;3;2;2;3
+132;Unidade A;Masculino;31 a 40;Efetivo;Médio;3;2;2;4;4;4;5;;4;3;4;;3;3;;4;4;4;4;4;3;5;3;3;3;3;3;1;5;4;4;4
+133;Unidade A;Masculino;31 a 40;Requisitado;Superior;3;3;3;3;4;3;3;2;4;2;2;3;2;3;3;2;3;3;2;2;2;2;2;4;3;4;4;2;3;4;2;3
+134;Unidade C;Masculino;Até 30;Efetivo;Superior;4;4;3;3;3;2;2;2;4;3;2;1;4;;3;5;2;2;3;3;3;5;3;4;2;3;3;3;3;3;3;3
+135;Unidade E;Feminino;Até 30;Requisitado;Pós-graduação;5;3;1;5;;3;3;5;3;5;4;5;4;3;4;3;3;5;3;4;5;4;5;5;5;4;4;5;3;3;4;3
+136;Unidade B;Masculino;Até 30;Efetivo;Pós-graduação;4;3;2;2;2;3;3;5;4;5;4;2;5;2;5;4;4;5;3;5;4;4;4;3;5;4;5;3;4;4;4;4
+137;Unidade B;Masculino;Até 30;Efetivo;Médio;2;4;2;3;3;;4;4;4;4;2;2;3;3;4;1;3;2;2;2;3;2;2;5;3;3;4;5;3;4;4;4
+138;Unidade B;Feminino;31 a 40;Requisitado;Pós-graduação;3;3;1;5;5;4;4;3;2;2;2;5;2;1;4;3;5;2;3;4;5;5;5;4;4;3;5;4;3;4;4;4
+139;Unidade E;Masculino;Até 30;Efetivo;Médio;4;3;;4;2;2;2;3;3;3;2;1;2;3;2;3;4;1;2;3;3;1;1;3;2;3;3;2;2;1;;3
+140;Unidade B;Feminino;Até 30;Efetivo;Superior;2;4;5;4;4;4;3;2;3;5;4;4;4;2;5;2;2;3;3;3;4;4;5;3;2;3;4;;4;3;5;3
+141;Unidade C;Masculino;31 a 40;Efetivo;Superior;5;3;2;4;3;2;3;2;4;4;3;;4;4;4;3;2;3;2;3;3;3;3;3;5;4;5;3;3;4;4;3
+142;Unidade C;Masculino;Acima de 50;Efetivo;Médio;;4;2;4;2;1;2;3;2;1;;3;4;3;4;;3;2;2;2;4;1;4;4;2;4;4;5;2;4;3;3
+143;Unidade A;Masculino;31 a 40;Efetivo;Superior;3;4;4;4;2;4;5;4;4;4;4;4;4;4;3;4;3;;5;3;4;5;4;4;5;3;4;3;2;3;5;4
+144;Unidade A;Masculino;Até 30;Efetivo;Superior;3;2;4;;5;3;4;2;3;2;1;3;3;;4;4;4;2;3;2;2;3;;1;3;3;3;3;4;3;3;4
+145;Unidade C;Masculino;Até 30;Efetivo;Pós-graduação;;3;1;3;;3;2;2;5;4;4;4;4;2;4;4;3;2;2;3;4;4;4;4;5;4;3;3;5;5;2;4
+146;Unidade B;Feminino;Acima de 50;Efetivo;Superior;3;2;5;4;4;1;3;2;3;2;3;3;2;4;2;3;3;2;3;2;;2;3;2;1;3;4;;3;2;4;4
+147;Unidade A;Feminino;Acima de 50;Efetivo;Pós-graduação;2;4;2;3;4;3;3;3;4;3;2;2;3;3;2;3;2;;4;2;2;3;3;3;4;4;3;4;3;4;4;3
+148;Unidade C;Masculino;Até 30;Requisitado;Pós-graduação;4;3;3;3;3;3;2;2;4;4;3;4;2;3;4;3;2;3;1;3;3;3;4;5;3;4;5;3;3;4;4;3
+149;Unidade A;Masculino;41 a 50;Efetivo;Médio;4;2;3;4;5;3;2;4;3;2;3;3;3;4;4;5;3;3;2;2;3;3;5;4;1;4;;3;4;3;5;4
+150;Unidade D;Feminino;Acima de 50;Efetivo;Pós-graduação;4;3;3;3;2;4;4;3;4;3;3;3;4;3;5;3;3;2;5;3;2;3;3;4;2;2;4;4;5;2;4;3
+151;Unidade C;Feminino;31 a 40;Efetivo;Superior;4;5;1;3;2;3;3;3;5;;4;4;5;2;5;4;2;3;3;3;4;4;5;4;5;5;5;5;4;4;5;3
+152;Unidade B;Masculino;31 a 40;Comissionado;Superior;1;2;3;3;3;4;4;3;3;3;3;2;3;3;2;4;3;3;;3;3;2;3;3;3;2;5;2;3;2;4;
+153;Unidade A;Feminino;Acima de 50;Efetivo;Pós-graduação;3;4;2;4;3;3;5;4;3;3;;5;;1;4;3;3;3;5;;4;5;3;3;3;3;4;5;4;3;5;5
+154;Unidade B;Masculino;Até 30;Efetivo;Médio;1;1;4;3;2;2;;1;2;3;2;2;3;4;1;;1;1;1;4;4;2;1;2;2;2;2;3;4;1;2;2
+155;Unidade B;Feminino;31 a 40;Efetivo;Pós-graduação;3;4;2;2;2;4;4;;4;4;3;5;3;4;4;3;2;3;5;4;4;5;4;4;3;3;4;5;3;4;4;4
+156;Unidade A;Masculino;Acima de 50;Efetivo;Superior;3;4;1;3;3;5;1;4;3;1;4;4;4;2;3;;3;5;4;4;3;5;2;3;3;5;5;4;5;2;4;3
+157;Unidade B;Feminino;Acima de 50;Efetivo;Médio;3;3;2;1;4;3;3;3;4;2;;2;;4;3;3;3;;2;4;2;4;1;3;3;3;4;3;3;3;4;3
+158;Unidade A;Masculino;41 a 50;Efetivo;Superior;4;3;1;5;4;3;5;3;5;4;4;4;4;2;4;4;4;5;4;5;4;4;5;4;3;2;3;3;5;4;4;3
+159;Unidade A;Feminino;Acima de 50;Comissionado;Pós-graduação;4;3;2;4;5;3;5;5;2;4;5;4;;2;5;2;3;5;4;4;3;5;4;4;4;4;4;4;;4;4;5
+160;Unidade A;Feminino;41 a 50;Efetivo;Superior;5;5;1;5;4;5;3;3;3;5;4;5;4;1;5;5;4;5;5;4;4;5;5;5;3;5;5;5;5;;5;3
+161;Unidade A;Feminino;Até 30;Requisitado;Superior;2;3;;3;3;4;3;3;2;5;3;3;2;2;3;2;4;3;3;3;2;5;3;3;4;2;4;3;4;3;3;3
+162;Unidade D;Masculino;31 a 40;Efetivo;Superior;3;3;4;3;3;5;3;4;4;3;2;4;4;3;3;2;;3;2;4;3;4;3;3;4;3;4;3;2;4;4;
+163;Unidade B;Feminino;Até 30;Requisitado;Superior;3;1;4;;2;2;4;3;2;3;2;2;2;5;3;2;3;3;3;2;2;4;;3;3;4;;3;1;4;2;2
+164;Unidade D;Masculino;Acima de 50;Efetivo;Pós-graduação;5;;1;;4;3;3;5;3;2;4;4;2;3;5;;3;4;2;3;5;;4;;2;2;2;2;4;4;3;1
+165;Unidade D;Masculino;Até 30;Efetivo;Superior;3;4;4;4;2;3;3;5;3;;3;2;3;3;4;4;3;3;4;2;3;1;4;;4;4;3;3;1;2;2;2
+166;Unidade B;Feminino;31 a 40;Efetivo;Superior;2;4;1;5;4;5;3;5;5;3;3;5;3;2;4;4;4;4;3;2;4;2;;3;5;3;5;3;3;3;4;4
+167;Unidade A;Masculino;Até 30;Efetivo;Superior;4;3;3;2;3;4;;5;4;4;2;4;4;2;3;3;3;2;2;4;4;2;2;3;;3;3;4;2;3;4;4
+168;Unidade A;Masculino;Até 30;Requisitado;Médio;5;4;;5;5;5;4;4;5;4;5;4;5;2;5;5;4;3;3;4;4;5;4;5;5;3;5;4;4;5;3;4
+169;Unidade C;Feminino;Acima de 50;Requisitado;Médio;5;3;;1;3;2;3;3;2;5;2;4;3;3;2;3;3;2;3;2;3;3;2;4;3;4;2;2;3;3;4;4
+170;Unidade A;Feminino;Acima de 50;Requisitado;Pós-graduação;4;4;3;4;4;4;4;4;5;5;5;4;4;1;5;4;5;5;5;4;5;5;3;3;4;;2;5;5;3;4;4
+171;Unidade C;Feminino;Até 30;Efetivo;Médio;3;4;4;3;2;3;3;3;;3;5;3;3;1;4;;3;2;2;3;3;2;4;3;5;3;2;3;3;4;2;4
+172;Unidade D;Feminino;Até 30;Requisitado;Pós-graduação;2;4;4;4;3;3;2;3;1;2;4;2;4;2;2;2;3;2;5;3;3;2;2;3;1;5;4;4;4;3;3;2
+173;Unidade D;Masculino;Acima de 50;Efetivo;Superior;3;5;1;4;3;5;5;4;5;3;3;5;4;1;3;4;1;2;;3;4;4;4;3;;4;3;4;;5;4;3
+174;Unidade B;Masculino;31 a 40;Comissionado;Médio;;4;4;2;4;3;2;5;3;3;2;4;;4;2;2;2;2;3;3;3;;3;1;3;4;3;3;2;2;2;3
+175;Unidade B;Feminino;31 a 40;Efetivo;Superior;3;3;1;3;3;3;3;5;3;1;3;3;3;4;3;3;2;1;3;1;2;4;4;3;2;4;3;1;3;;3;3
+176;Unidade D;Masculino;41 a 50;Efetivo;Superior;4;4;3;;4;3;3;2;3;3;3;5;4;3;5;3;5;5;2;3;;4;3;3;3;;3;3;1;4;3;4
+177;Unidade C;Masculino;31 a 40;Efetivo;Superior;4;3;3;3;1;2;2;2;3;5;4;4;3;1;4;4;2;2;2;2;3;4;3;5;3;4;5;4;4;3;2;5
+178;Unidade C;Feminino;Até 30;Requisitado;Pós-graduação;3;3;3;2;2;2;2;3;5;4;3;2;2;2;3;;2;2;2;2;4;4;2;2;2;3;2;2;3;2;3;5
+179;Unidade C;Feminino;Acima de 50;Efetivo;Pós-graduação;3;5;2;3;2;2;2;3;4;4;4;5;4;4;3;3;2;3;3;3;4;4;5;5;4;4;4;4;3;5;3;4
+180;Unidade E;Feminino;Até 30;Comissionado;Pós-graduação;4;3;3;2;1;5;2;4;4;3;5;3;2;4;4;3;3;3;2;4;3;3;;3;2;1;3;3;4;5;4;1
+181;Unidade A;Masculino;31 a 40;Comissionado;Superior;4;3;2;3;4;5;4;4;5;3;3;5;5;4;4;3;4;4;4;4;4;5;5;5;3;4;5;5;4;5;5;2
+182;Unidade A;Masculino;31 a 40;Requisitado;Superior;4;3;2;4;3;;4;5;3;3;4;3;4;;3;4;5;3;3;4;3;5;3;4;4;2;4;5;2;5;4;3
+183;Unidade D;Feminino;Até 30;Requisitado;Médio;4;4;2;2;4;4;3;2;2;;;4;3;1;3;3;5;;;4;3;5;3;4;3;;1;2;2;3;2;3
+184;Unidade B;Feminino;Acima de 50;Efetivo;Superior;5;5;2;4;3;2;;4;;4;3;4;;2;3;3;4;3;4;4;3;3;4;3;4;3;3;4;5;4;4;4
+185;Unidade D;Feminino;Até 30;Requisitado;Superior;2;4;2;3;3;3;3;4;3;4;3;3;3;3;3;4;3;3;3;3;3;3;2;3;3;2;2;3;4;3;3;5
+186;Unidade A;Masculino;41 a 50;Efetivo;Pós-graduação;5;4;2;4;;5;3;4;5;4;2;5;5;3;4;3;4;5;4;4;5;4;4;4;5;4;4;4;4;3;4;4
+187;Unidade D;Masculino;Acima de 50;Efetivo;Pós-graduação;4;5;2;5;4;3;5;3;5;5;4;3;5;2;4;4;4;4;4;5;4;5;4;4;5;4;4;5;4;;4;5
+188;Unidade C;Feminino;41 a 50;Efetivo;Superior;3;;3;3;3;3;3;2;4;1;3;3;4;4;3;5;3;2;3;2;3;4;4;3;3;3;;3;4;3;3;4
+189;Unidade E;Feminino;Acima de 50;Efetivo;Médio;4;5;2;2;3;3;5;5;2;4;4;5;5;1;5;5;4;4;5;3;4;4;4;4;4;5;4;5;4;4;3;5
+190;Unidade B;Masculino;Acima de 50;Efetivo;Pós-graduação;3;3;3;;4;2;4;4;;5;5;3;3;4;4;5;3;3;4;2;4;4;3;3;3;5;3;2;4;4;4;3
+191;Unidade C;Feminino;Até 30;Efetivo;Superior;4;2;4;1;2;2;2;2;3;4;1;1;;3;1;3;2;3;3;2;2;4;2;2;2;1;3;5;3;2;2;4
+192;Unidade B;Feminino;41 a 50;Efetivo;Superior;3;4;2;4;3;1;3;1;4;4;3;3;3;3;3;2;4;2;3;4;4;3;3;3;4;3;;3;4;4;;4
+193;Unidade A;Masculino;31 a 40;Comissionado;Pós-graduação;4;2;;;;3;2;4;3;4;2;4;4;3;4;4;5;4;5;4;4;4;3;5;3;3;4;3;4;4;4;5
+194;Unidade E;Masculino;31 a 40;Efetivo;Superior;4;3;2;5;3;4;2;4;4;4;4;3;4;3;4;3;3;2;4;3;2;;5;4;3;4;5;4;3;4;5;4
+195;Unidade A;Feminino;41 a 50;Efetivo;Superior;2;2;4;1;4;2;4;1;2;2;4;1;1;2;1;1;2;1;3;2;2;3;4;2;3;1;2;;3;2;2;1
+196;Unidade B;Feminino;Acima de 50;Efetivo;Pós-graduação;5;3;1;5;2;3;3;3;5;3;5;4;4;;4;4;4;5;4;2;3;3;4;4;5;3;5;5;5;5;3;3
+197;Unidade A;Feminino;41 a 50;Efetivo;Pós-graduação;2;2;3;5;4;4;3;4;4;3;4;5;3;4;3;;4;5;4;3;4;4;;4;4;5;4;4;5;4;5;3
+198;Unidade D;Feminino;Até 30;Efetivo;Superior;3;3;3;3;2;3;4;4;3;3;;4;5;4;3;3;2;3;;4;5;4;5;4;3;4;5;4;4;4;3;4
+199;Unidade A;Feminino;Acima de 50;Requisitado;Superior;;;2;4;2;;3;;4;;3;;5;4;;;;;;4;3;3;;;;2;;;;;;
+200;Unidade D;Masculino;Acima de 50;Efetivo;Superior;5;5;2;5;5;5;4;4;4;4;5;5;5;1;5;4;4;4;4;5;4;4;4;5;5;5;5;5;5;4;4;5
